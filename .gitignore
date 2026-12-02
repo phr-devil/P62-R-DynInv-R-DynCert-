@@ -8,6 +8,13 @@ data/processed/
 *.mat
 *.parquet
 
+# Internal workflow notes & redundant binary / early-stage artifacts
+HANDOFF.md
+KNOWLEDGE.md
+*.npz
+runs/stage0_baseline/
+runs/stage1/
+
 # Model weights, caches, logs & OS metadata
 *.pt
 *.pth

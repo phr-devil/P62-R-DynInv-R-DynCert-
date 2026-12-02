@@ -1,0 +1,6 @@
+# Core scientific computing & exact LP (HiGHS)
+numpy>=1.24.0
+scipy>=1.9.0
+
+# 3D continuum viscoelastic FEM verification
+scikit-fem>=11.0.0
