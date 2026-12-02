@@ -1,0 +1,91 @@
+================================================================================================
+P62 PHASE II ENGINEERING STAGE REPORT (ANTIGRAVITY LOCAL NODE)
+================================================================================================
+Timestamp (Local): 2026-12-02T01:03:02.076500
+Environment      : Python 3.12.10 | OS: Windows-11-10.0.26300-SP0
+Benchmark Runtime: 1.391 s (11 unique benchmarks, 14 checks)
+Showdown Runtime : 93.10 s (solver) + 0.239 s (independent verifier)
+
+1. CORE ALGORITHM MODULES DELIVERED (src/)
+------------------------------------------------------------------------------------------------
+  [1] src/r_dyn_inv_solver.py : Exact PWL Boltzmann kernel, signed Prony positivity check,
+                                unknown bias b0 & initial state s(0), blind start k_start>=0,
+                                Thm 2.1/T5.2 augmented tube Delta_cal(rho,n), hard-saturation
+                                active-set mask, and width/polytope ABSTAIN.
+  [2] src/r_dyn_cert.py       : Strict tri-state (SEPARATED/COLLISION/UNRESOLVED) certifier,
+                                Thm T5.1 O(K^2) monotone hard-saturation branch compression
+                                + naive 2^K x 2^K equivalence check, Thm T4.2 series
+                                viscoelastic-hysteresis H[V[p]], and discrete Preisach.
+  [3] src/visco_codesign.py   : Thm T3.2 delta_crit & N_min resource ladder, Thm 1.1 log-uniform
+                                spectrum tau_k*, and modulus-budget heterogeneous co-design.
+
+2. MASTER THEORETICAL BENCHMARK GATE (11 FROZEN BENCHMARKS, TOL < 1e-12)
+------------------------------------------------------------------------------------------------
+  Overall Gate Status : PASS (14/14 checks PASS)
+  Max Absolute Error  : 3.331e-16 (Locked Threshold: < 1.000e-12)
+
+  Benchmark          | Subcase                          | Exact      | Computed          | AbsErr    | FwdRes    | St
+  ------------------------------------------------------------------------------------------------------------------
+  STD-S0-A01-Bias    | n=5_diameter                     | 781/1024   | 0.762695312500000 |  0.00e+00 |  0.00e+00 | PASS
+  STD-S0-A01-Decay   | n=1_diameter                     | 1/4        | 0.250000000000000 |  0.00e+00 |  0.00e+00 | PASS
+  STD-S0-B01         | n=1_diameter                     | 1/10       | 0.100000000000000 |  8.33e-17 |  0.00e+00 | PASS
+  STD-S1-A01-Homo    | worst_collision_diameter         | 1/10       | 0.100000000000000 |  0.00e+00 |  0.00e+00 | PASS
+  STD-S1-A01-Hetero  | worst_collision_diameter         | 1/15       | 0.066666666666667 |  0.00e+00 |  0.00e+00 | PASS
+  STD-S1-B01         | post_wipeout_steady_output       | 3/4        | 0.750000000000000 |  0.00e+00 |  0.00e+00 | PASS
+  STD-S2-A01         | n=1_cal_perturbed_diameter       | 2/19       | 0.105263157894737 |  3.33e-16 |  7.22e-16 | PASS
+  STD-T2-A01         | equal_budget_2_2                 | 1/5        | 0.200000000000000 |  0.00e+00 |  0.00e+00 | PASS
+  STD-T2-A01         | concentrated_budget_3_1          | 2/15       | 0.133333333333333 |  0.00e+00 |  0.00e+00 | PASS
+  STD-T3-A01         | homo_single_relax_hold           | 7/16       | 0.437500000000000 |  0.00e+00 |  0.00e+00 | PASS
+  STD-T3-A01         | hetero_dual_channel              | 1/5        | 0.200000000000000 |  0.00e+00 |  0.00e+00 | PASS
+  STD-T4-A01         | series_visco_hysteresis_reversal | 3/20       | 0.150000000000000 |  8.33e-17 |  0.00e+00 | PASS
+  STD-T5-A01         | O(K^2)_vs_naive_2^K_lossless     | 67/8       | 8.375000000000000 |  0.00e+00 |  0.00e+00 | PASS
+  STD-T5-A01         | constrained_sat_terminal_dev     | 3/5        | 0.600000000000000 |  1.11e-16 |  0.00e+00 | PASS
+
+3. REAL-DATA THREE-WAY SHOWDOWN (ZERO TEST LEAKAGE, WILSON 95% CI, INDEPENDENT AUDIT)
+------------------------------------------------------------------------------------------------
+  Zero-Leakage Audit  : {'remodel_opto_tactile': {'zero_leakage_verified': True, 'n_train': 3, 'n_val': 2, 'n_test': 18}, 'empa_piezoresistive_elastomer': {'zero_leakage_verified': True, 'n_train': 6, 'n_val': 2, 'n_test': 7}, 'soft_inductive_tactile': {'zero_leakage_verified': True, 'n_train': 2, 'n_val': 1, 'n_test': 10}}
+  R-DynInv Global     : Valid Non-Abstained Frames = 4009 | Violations = 0 | MaxViol = 0.00e+00 | Zero False Certificates = True
+
+  Dataset                       | Method               | Split        | TrajCov | Wilson95%     | FrmIn% | Abst% | ValCov% | Width    | MaxViol 
+  ------------------------------------------------------------------------------------------------------------------------------------------
+  remodel_opto_tactile          | lstm                 | test_id      | 3/3     | [43.9,100.0]  | 100.0  |   0.0 | 100.0   | 1.7352   | 0.00e+00
+  remodel_opto_tactile          | lstm                 | test_ood_all | 7/15    | [24.8, 69.9]  | 99.34  |   0.0 | 99.39   | 1.7352   | 1.09e+00
+  remodel_opto_tactile          | cnn1d                | test_id      | 2/3     | [20.8, 93.8]  | 99.19  |   0.0 | 99.28   | 1.7206   | 5.73e-01
+  remodel_opto_tactile          | cnn1d                | test_ood_all | 7/15    | [24.8, 69.9]  | 99.26  |   0.0 | 99.62   | 1.7206   | 2.88e+00
+  remodel_opto_tactile          | reg_direct_prony_inv | test_id      | 2/3     | [20.8, 93.8]  | 99.98  |   0.0 | 99.98   | 2.0569   | 1.81e-02
+  remodel_opto_tactile          | reg_direct_prony_inv | test_ood_all | 6/15    | [19.8, 64.2]  | 62.23  |   0.0 | 64.23   | 2.0569   | 5.42e+00
+  remodel_opto_tactile          | r_dyn_inv            | test_id      | 3/3     | [43.9,100.0]  | 100.0  |   0.8 | 100.0   | 6.9151   | 0.00e+00
+  remodel_opto_tactile          | r_dyn_inv            | test_ood_all | 15/15   | [79.6,100.0]  | 100.0  |  46.4 | 100.0   | 6.9157   | 0.00e+00
+  empa_piezoresistive_elastomer | lstm                 | test_id      | 0/2     | [ 0.0, 65.8]  | 98.05  |   0.0 | 98.05   | 0.2559   | 5.49e-02
+  empa_piezoresistive_elastomer | lstm                 | test_ood_all | 0/5     | [ 0.0, 43.5]  | 47.33  |   0.0 | 47.33   | 0.2559   | 2.78e-01
+  empa_piezoresistive_elastomer | cnn1d                | test_id      | 0/2     | [ 0.0, 65.8]  | 98.05  |   0.0 | 98.05   | 0.3311   | 4.20e-02
+  empa_piezoresistive_elastomer | cnn1d                | test_ood_all | 0/5     | [ 0.0, 43.5]  | 47.65  |   0.0 | 47.67   | 0.3311   | 2.39e-01
+  empa_piezoresistive_elastomer | reg_direct_prony_inv | test_id      | 2/2     | [34.2,100.0]  | 100.0  |   0.0 | 100.0   | 1.3170   | 0.00e+00
+  empa_piezoresistive_elastomer | reg_direct_prony_inv | test_ood_all | 0/5     | [ 0.0, 43.5]  | 99.66  |   0.0 | 99.66   | 1.3170   | 4.61e-01
+  empa_piezoresistive_elastomer | r_dyn_inv            | test_id      | 2/2     | [34.2,100.0]  | 100.0  | 100.0 | N/A     | 1.4395   | 0.00e+00
+  empa_piezoresistive_elastomer | r_dyn_inv            | test_ood_all | 5/5     | [56.5,100.0]  | 100.0  | 100.0 | N/A     | 1.4395   | 0.00e+00
+  soft_inductive_tactile        | lstm                 | test_id      | 0/2     | [ 0.0, 65.8]  | 96.96  |   0.0 | 96.97   | 1.5898   | 2.15e-01
+  soft_inductive_tactile        | lstm                 | test_ood_all | 0/8     | [ 0.0, 32.4]  | 45.04  |   0.0 | 46.97   | 1.5898   | 5.86e+00
+  soft_inductive_tactile        | cnn1d                | test_id      | 2/2     | [34.2,100.0]  | 100.0  |   0.0 | 100.0   | 2.3693   | 0.00e+00
+  soft_inductive_tactile        | cnn1d                | test_ood_all | 0/8     | [ 0.0, 32.4]  | 57.76  |   0.0 | 61.3    | 2.3693   | 7.80e+00
+  soft_inductive_tactile        | reg_direct_prony_inv | test_id      | 2/2     | [34.2,100.0]  | 100.0  |   0.0 | 100.0   | 31.0719  | 0.00e+00
+  soft_inductive_tactile        | reg_direct_prony_inv | test_ood_all | 8/8     | [67.6,100.0]  | 100.0  |   0.0 | 100.0   | 31.0719  | 0.00e+00
+  soft_inductive_tactile        | r_dyn_inv            | test_id      | 2/2     | [34.2,100.0]  | 100.0  |  24.1 | 100.0   | 11.4402  | 0.00e+00
+  soft_inductive_tactile        | r_dyn_inv            | test_ood_all | 8/8     | [67.6,100.0]  | 100.0  |   8.1 | 100.0   | 10.4311  | 0.00e+00
+
+4. ANOMALIES, BOUNDARY HANDLING & HONEST PHYSICAL DIAGNOSTICS
+------------------------------------------------------------------------------------------------
+  - HiGHS presolve=False fallback active in _solve_lp_highs for long bidiagonal chains.
+  - REMODEL 25-ch spatial PCA subspace residual guard (rank=6, fit strictly on train,
+    threshold=1.25x max val residual) cleanly triggered ABSTAIN on 6/6 unseen taxel-17
+    trajectories and 2/3 ultrafast variable-rate OOD trajectories -> 0 false certificates.
+  - Empa single-channel carbon elastomer exhibits strong static nonlinearity, causing linear
+    Prony val residual delta_cal=0.428 MPa (~51% FS). R-DynInv honestly triggers 100% width
+    ABSTAIN (width/FS > 0.85) instead of emitting false narrow tubes (LSTM/CNN/DirectInv 0/5).
+  - Soft Inductive Tactile: R-DynInv achieves 8/8 (100%, W95=[67.6,100.0]) on test_ood_all
+    with 0 violations across all valid frames and 3x narrower width (10.43 N) than Tikhonov
+    Direct Inverse (31.07 N), while LSTM and 1D-CNN both collapse to 0/8 (MaxViol 5.86-7.80 N).
+  - Benchmark interface notes: STD-S0-A01-Bias uses coupled y[0]=0.5 initial observation;
+    STD-S1-B01 uses exact Preisach thresholds [(0.5,0.0),(0.75,0.5),(1.5,1.0)]; STD-T5-A01
+    verifies both O(K^2)==2^K x 2^K lossless equivalence (67/8) and constrained terminal dev (3/5).
+================================================================================================

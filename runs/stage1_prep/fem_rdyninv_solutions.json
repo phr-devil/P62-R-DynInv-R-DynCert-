@@ -1,0 +1,233 @@
+{
+  "rdyninv_taus": [
+    0.15,
+    0.45,
+    1.2,
+    3.5,
+    10.0
+  ],
+  "calibration_trajectories": [
+    "fem_cal_const_rate_01",
+    "fem_cal_const_rate_02"
+  ],
+  "p_bounds": [
+    0.0,
+    15.0
+  ],
+  "z0_bounds": [
+    0.0,
+    12.0
+  ],
+  "fitted_channels": [
+    {
+      "channel_name": "ch0_disp_center_mm",
+      "g0": 0.03116996042294463,
+      "g_pos": [
+        0.0,
+        0.008424004202047563,
+        0.002816564143213872,
+        0.00865407695093261,
+        0.006914150633148513
+      ],
+      "g_neg": [
+        0.0001124553207683969,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "g_signed": [
+        -0.0001124553207683969,
+        0.008424004202047563,
+        0.002816564143213872,
+        0.00865407695093261,
+        0.006914150633148513
+      ],
+      "bias": 1.2143040997126987e-06,
+      "r_inf_cal_fit": 3.476015797788199e-06,
+      "cal_span": 0.33474308826271376,
+      "delta_cert": 0.001673715441313569
+    },
+    {
+      "channel_name": "ch1_disp_offcenter_mm",
+      "g0": 0.01964721568960558,
+      "g_pos": [
+        0.0,
+        0.00534558908365186,
+        0.0018386185799143192,
+        0.00543062091088188,
+        0.00457613894952101
+      ],
+      "g_neg": [
+        7.396025579916512e-05,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "g_signed": [
+        -7.396025579916512e-05,
+        0.00534558908365186,
+        0.0018386185799143192,
+        0.00543062091088188,
+        0.00457613894952101
+      ],
+      "bias": 7.966388117207665e-07,
+      "r_inf_cal_fit": 2.281495504982966e-06,
+      "cal_span": 0.21157659949190616,
+      "delta_cert": 0.0010578829974595308
+    },
+    {
+      "channel_name": "ch2_bot_stress_zz_mpa",
+      "g0": 0.0037357772557780273,
+      "g_pos": [
+        0.0,
+        0.0,
+        1.74710134783012e-05,
+        0.0,
+        5.6088615298746994e-05
+      ],
+      "g_neg": [
+        1.8647317189019442e-06,
+        2.0368615238084703e-06,
+        0.0,
+        3.274429457786206e-05,
+        0.0
+      ],
+      "g_signed": [
+        -1.8647317189019442e-06,
+        -2.0368615238084703e-06,
+        1.74710134783012e-05,
+        -3.274429457786206e-05,
+        5.6088615298746994e-05
+      ],
+      "bias": 1.0665144314857189e-08,
+      "r_inf_cal_fit": 4.061855446606842e-08,
+      "cal_span": 0.02991111735432038,
+      "delta_cert": 0.0001495555867716019
+    },
+    {
+      "channel_name": "ch3_mid_strain_xx",
+      "g0": 0.0009917343329810197,
+      "g_pos": [
+        0.0,
+        0.00042327536255802606,
+        0.00016680475874207728,
+        0.0003983688301798043,
+        0.0004288716121288212
+      ],
+      "g_neg": [
+        7.5045408119680424e-06,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "g_signed": [
+        -7.5045408119680424e-06,
+        0.00042327536255802606,
+        0.00016680475874207728,
+        0.0003983688301798043,
+        0.0004288716121288212
+      ],
+      "bias": 7.509541324778808e-08,
+      "r_inf_cal_fit": 2.2155346346895877e-07,
+      "cal_span": 0.0123060110930886,
+      "delta_cert": 6.1530055465443e-05
+    }
+  ],
+  "delta_per_channel": [
+    0.001673715441313569,
+    0.0010578829974595308,
+    0.0001495555867716019,
+    6.1530055465443e-05
+  ],
+  "timing_sec": {
+    "fem_assembly_sec": 3.8027,
+    "fem_simulation_10traj_sec": 115.5298,
+    "rdyninv_enclosure_8traj_sec": 66.4613,
+    "total_sec": 185.8563
+  },
+  "solutions": [
+    {
+      "trajectory_id": "fem_id_const_rate_03",
+      "split": "test_id",
+      "domain": "id_constant_rate",
+      "r_star": 1.5537508621932261e-06,
+      "r_star_lp": 1.553250535990887e-06,
+      "lp_primal_slack": 5.0032620233918e-10,
+      "n_lp_solved": 160,
+      "sol_npz_path": "fem_3d_data/fem_id_const_rate_03_rdyninv_sol.npz"
+    },
+    {
+      "trajectory_id": "fem_id_const_rate_04",
+      "split": "test_id",
+      "domain": "id_constant_rate",
+      "r_star": 2.932960916468552e-06,
+      "r_star_lp": 2.932049919810075e-06,
+      "lp_primal_slack": 9.109966584769937e-10,
+      "n_lp_solved": 160,
+      "sol_npz_path": "fem_3d_data/fem_id_const_rate_04_rdyninv_sol.npz"
+    },
+    {
+      "trajectory_id": "fem_ood_fast_rate_01",
+      "split": "test_ood_variable_rate",
+      "domain": "ood_variable_rate",
+      "r_star": 2.8696700889146998e-05,
+      "r_star_lp": 2.8695750925424756e-05,
+      "lp_primal_slack": 9.499637222416379e-10,
+      "n_lp_solved": 160,
+      "sol_npz_path": "fem_3d_data/fem_ood_fast_rate_01_rdyninv_sol.npz"
+    },
+    {
+      "trajectory_id": "fem_ood_fast_rate_02",
+      "split": "test_ood_variable_rate",
+      "domain": "ood_variable_rate",
+      "r_star": 3.784316919963615e-05,
+      "r_star_lp": 3.7837963821655574e-05,
+      "lp_primal_slack": 5.205377980576893e-09,
+      "n_lp_solved": 160,
+      "sol_npz_path": "fem_3d_data/fem_ood_fast_rate_02_rdyninv_sol.npz"
+    },
+    {
+      "trajectory_id": "fem_ood_hold_relax_01",
+      "split": "test_ood_hold_relaxation",
+      "domain": "ood_hold_relaxation",
+      "r_star": 1.9694477798093413e-05,
+      "r_star_lp": 1.9688358812818276e-05,
+      "lp_primal_slack": 6.118985275137029e-09,
+      "n_lp_solved": 160,
+      "sol_npz_path": "fem_3d_data/fem_ood_hold_relax_01_rdyninv_sol.npz"
+    },
+    {
+      "trajectory_id": "fem_ood_hold_relax_02",
+      "split": "test_ood_hold_relaxation",
+      "domain": "ood_hold_relaxation",
+      "r_star": 1.945918518680978e-05,
+      "r_star_lp": 1.945317311064243e-05,
+      "lp_primal_slack": 6.012076167349781e-09,
+      "n_lp_solved": 160,
+      "sol_npz_path": "fem_3d_data/fem_ood_hold_relax_02_rdyninv_sol.npz"
+    },
+    {
+      "trajectory_id": "fem_ood_preload_hist_01",
+      "split": "test_ood_preload_history",
+      "domain": "ood_preload_history",
+      "r_star": 2.5499235500135026e-06,
+      "r_star_lp": 2.5494817982627883e-06,
+      "lp_primal_slack": 4.4175175071425825e-10,
+      "n_lp_solved": 160,
+      "sol_npz_path": "fem_3d_data/fem_ood_preload_hist_01_rdyninv_sol.npz"
+    },
+    {
+      "trajectory_id": "fem_ood_preload_hist_02",
+      "split": "test_ood_preload_history",
+      "domain": "ood_preload_history",
+      "r_star": 8.153171857481697e-06,
+      "r_star_lp": 8.151886033938434e-06,
+      "lp_primal_slack": 1.2858235432634493e-09,
+      "n_lp_solved": 160,
+      "sol_npz_path": "fem_3d_data/fem_ood_preload_hist_02_rdyninv_sol.npz"
+    }
+  ]
+}

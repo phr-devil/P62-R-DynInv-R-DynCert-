@@ -1,0 +1,122 @@
+================================================================================
+ANTIGRAVITY STAGE REPORT - P62 STAGE 1 PREP
+R-DynInv Alignment Readiness and 3D Prony Viscoelastic FEM Enclosure Benchmark
+================================================================================
+Timestamp (local): 2026-12-01T11:41:27.716275
+Workspace Root   : D:\Antigravity\62
+
+[1. HARDWARE AND SOFTWARE ENVIRONMENT]
+OS               : Windows 10 (10.0.26300, AMD64)
+CPU              : Intel64 Family 6 Model 183 Stepping 1, GenuineIntel (32 logical cores)
+GPU              : NVIDIA GeForce RTX 4080 (16375.5 MiB VRAM, CUDA runtime 11.7)
+Python 3.12 (FEM/LP): 3.12.10 | skfem=12.0.2 | scipy=1.18.1 (HiGHS=True) | numpy=2.5.4
+Python 3.9  (CUDA)  : 3.9.11 | torch=2.0.1+cu117 (cuda=True) | scipy=1.9.1 (HiGHS=True) | pandas=1.5.3
+
+[2. EXECUTION TIMING AND COMPUTE STOP-LOSS STATUS]
+smoke_test_dyn_inv.py     : 12.8221 s (480 HiGHS LPs across 3 connectivity trajectories)
+fem_visco_3d.py total     : 185.8563 s
+  - 3D Hex8 assembly      : 3.8027 s
+  - 3D FEM sim (10 traj)  : 115.5298 s (800 steps, ~0.144 s/step)
+  - R-DynInv LP (8 traj)  : 66.4613 s (1280 HiGHS LPs, ~8.3 s/traj)
+verify_fem_enclosure.py   : 64.8673 s (independent 3D continuum + enclosure audit)
+Stop-loss verdict         : PASS (bounded runtime and low memory; no large-scale sweeps executed)
+
+[3. PART (a): R-DYNINV ALIGNMENT STATUS AND CONNECTIVITY SMOKE TEST]
+Analytic Benchmark Status : PENDING_62T_VALUES
+Pending 62-T Benchmarks   : STD-S0-A01, STD-S0-B01
+Locked Assertion Threshold: < 1.0e-12 (unmodified per Iron Law 2)
+Smoke Test Scope Notice   : CONNECTIVITY SMOKE TEST ONLY (NOT 62-T analytic benchmark)
+LP Design Matrix Shape    : [80, 6] (expected cols 1 + 2*M + bias = 6)
+Pos/Neg Prony Concat Err  : 0.00e+00
+LP Mixed-Sign Param Err   : 8.882e-16
+Indep Fwd Closure Diff    : 8.882e-16 (verify_dyn_inv.py vs r_dyn_inv_solver.py)
+Smoke Max Encl Violation  : 0.000e+00
+Smoke Trajectory Coverage : 3/3 (100.0%, SE=0.0, Wilson95=[43.85, 100.0])
+Smoke Frame In-Enclosure  : 100.0000% (240/240 frames)
+
+[4. PART (b): 3D PRONY VISCOELASTIC FEM SPECIFICATION (SCIKIT-FEM 12.0.2)]
+Domain (mm)               : [20.0, 20.0, 8.0] | Grid: [8, 8, 4]
+Element Type              : Hex8 (ElementVector(ElementHex1))
+Mesh Counts               : nodes=405, elements=256, total_dofs=1215, free_dofs=972
+Time Discretization       : dt=0.05 s, n_steps=80 (duration=3.95 s)
+Elastic Constants         : E0=1.2 MPa, nu=0.4, G0=0.428571 MPa, K0=2.000000 MPa
+Deviatoric Prony Series   : g_inf=0.5, g_modes=[0.3, 0.2], tau_modes_sec=[0.35, 2.5]
+Sensor Channels (4)       : ch0_disp_center_mm, ch1_disp_offcenter_mm, ch2_bot_stress_zz_mpa, ch3_mid_strain_xx
+R-DynInv Calibration      : cal_trajs=['fem_cal_const_rate_01', 'fem_cal_const_rate_02'], basis_taus=[0.15, 0.45, 1.2, 3.5, 10.0], z0_bounds=[0.0, 12.0]
+Calibration Residual / Certified Channel Envelope:
+  ch0_disp_center_mm       | r_inf_cal=3.476e-06 | delta_cert=1.674e-03 | g0=3.1170e-02 | sum_gpos=2.6809e-02 | sum_gneg=1.1246e-04
+  ch1_disp_offcenter_mm    | r_inf_cal=2.281e-06 | delta_cert=1.058e-03 | g0=1.9647e-02 | sum_gpos=1.7191e-02 | sum_gneg=7.3960e-05
+  ch2_bot_stress_zz_mpa    | r_inf_cal=4.062e-08 | delta_cert=1.496e-04 | g0=3.7358e-03 | sum_gpos=7.3560e-05 | sum_gneg=3.6646e-05
+  ch3_mid_strain_xx        | r_inf_cal=2.216e-07 | delta_cert=6.153e-05 | g0=9.9173e-04 | sum_gpos=1.4173e-03 | sum_gneg=7.5045e-06
+
+[5. INDEPENDENT VERIFICATION RESULTS (verify_fem_enclosure.py)]
+Physical Isolation Audit  : imports_from_fem_solver=False, imports_from_rdyninv_solver=False, cal_test_disjoint=True
+3D Continuum FEM Eq Error : worst_rel_equilibrium_residual=5.161e-15 (across 10 trajectories)
+3D Quadrature Ch Recomp   : worst_channel_recompute_diff=0.000e+00
+Global Enclosure Verdict  : any_enclosure_violation_gt_1e-9=False | global_max_enclosure_violation=0.000e+00 N | violations=0/640 frames
+
+Per-Split Independent Metrics (Trajectory-Level with SE & Wilson 95% CI + Frame-Level):
+  split=test_id                   | M=2 | TrajCov=2/2 (100.0%, SE=0.000, Wilson95=[34.24, 100.0]) | FrameIn=100.00% | MaxViol=0.00e+00 N | FwdClosureDiff=5.55e-17 | PtRMSE=0.0002 N | PtWorstMaxErr=0.0007 N | MeanWidth=0.0806 N
+  split=test_ood_variable_rate    | M=2 | TrajCov=2/2 (100.0%, SE=0.000, Wilson95=[34.24, 100.0]) | FrameIn=100.00% | MaxViol=0.00e+00 N | FwdClosureDiff=0.00e+00 | PtRMSE=0.0016 N | PtWorstMaxErr=0.0064 N | MeanWidth=0.0655 N
+  split=test_ood_hold_relaxation  | M=2 | TrajCov=2/2 (100.0%, SE=0.000, Wilson95=[34.24, 100.0]) | FrameIn=100.00% | MaxViol=0.00e+00 N | FwdClosureDiff=0.00e+00 | PtRMSE=0.0018 N | PtWorstMaxErr=0.0050 N | MeanWidth=0.0802 N
+  split=test_ood_preload_history  | M=2 | TrajCov=2/2 (100.0%, SE=0.000, Wilson95=[34.24, 100.0]) | FrameIn=100.00% | MaxViol=0.00e+00 N | FwdClosureDiff=1.73e-18 | PtRMSE=0.0013 N | PtWorstMaxErr=0.0033 N | MeanWidth=0.1035 N
+  split=test_ood_all              | M=6 | TrajCov=6/6 (100.0%, SE=0.000, Wilson95=[60.97, 100.0]) | FrameIn=100.00% | MaxViol=0.00e+00 N | FwdClosureDiff=1.73e-18 | PtRMSE=0.0016 N | PtWorstMaxErr=0.0064 N | MeanWidth=0.0830 N
+  split=test_all                  | M=8 | TrajCov=8/8 (100.0%, SE=0.000, Wilson95=[67.56, 100.0]) | FrameIn=100.00% | MaxViol=0.00e+00 N | FwdClosureDiff=5.55e-17 | PtRMSE=0.0012 N | PtWorstMaxErr=0.0064 N | MeanWidth=0.0824 N
+
+Per-Trajectory Independent Metrics:
+  fem_id_const_rate_03      (test_id                 ) | FEM_eq=4.05e-15 | FwdClosure=0.00e+00 | MaxViol=0.00e+00 N | PtRMSE=0.0002 N | PtMaxErr=0.0004 N | MeanWidth=0.0776 N | FrameIn=100.00% | TrajCov=1
+  fem_id_const_rate_04      (test_id                 ) | FEM_eq=4.86e-15 | FwdClosure=5.55e-17 | MaxViol=0.00e+00 N | PtRMSE=0.0003 N | PtMaxErr=0.0007 N | MeanWidth=0.0836 N | FrameIn=100.00% | TrajCov=1
+  fem_ood_fast_rate_01      (test_ood_variable_rate  ) | FEM_eq=4.67e-15 | FwdClosure=0.00e+00 | MaxViol=0.00e+00 N | PtRMSE=0.0010 N | PtMaxErr=0.0023 N | MeanWidth=0.0730 N | FrameIn=100.00% | TrajCov=1
+  fem_ood_fast_rate_02      (test_ood_variable_rate  ) | FEM_eq=3.90e-15 | FwdClosure=0.00e+00 | MaxViol=0.00e+00 N | PtRMSE=0.0022 N | PtMaxErr=0.0064 N | MeanWidth=0.0580 N | FrameIn=100.00% | TrajCov=1
+  fem_ood_hold_relax_01     (test_ood_hold_relaxation) | FEM_eq=5.16e-15 | FwdClosure=0.00e+00 | MaxViol=0.00e+00 N | PtRMSE=0.0019 N | PtMaxErr=0.0050 N | MeanWidth=0.0793 N | FrameIn=100.00% | TrajCov=1
+  fem_ood_hold_relax_02     (test_ood_hold_relaxation) | FEM_eq=4.85e-15 | FwdClosure=0.00e+00 | MaxViol=0.00e+00 N | PtRMSE=0.0018 N | PtMaxErr=0.0050 N | MeanWidth=0.0810 N | FrameIn=100.00% | TrajCov=1
+  fem_ood_preload_hist_01   (test_ood_preload_history) | FEM_eq=5.01e-15 | FwdClosure=1.73e-18 | MaxViol=0.00e+00 N | PtRMSE=0.0006 N | PtMaxErr=0.0010 N | MeanWidth=0.0954 N | FrameIn=100.00% | TrajCov=1
+  fem_ood_preload_hist_02   (test_ood_preload_history) | FEM_eq=4.83e-15 | FwdClosure=0.00e+00 | MaxViol=0.00e+00 N | PtRMSE=0.0020 N | PtMaxErr=0.0033 N | MeanWidth=0.1116 N | FrameIn=100.00% | TrajCov=1
+
+[6. FILE PATHS AND SHA256 CHECKSUMS]
+Master checksum manifest  : D:\Antigravity\62\runs\stage1_prep\SHA256SUMS
+Plain-text report path    : D:\Antigravity\62\runs\stage1_prep\ANTIGRAVITY_STAGE_REPORT.txt
+Total hashed artifacts    : 33 files (verified 100% consistent)
+  c4654be68d6ca69d4e0e784c0ca9a718649109b9f3f8ede1f1910cf4aee3df8d  src/r_dyn_inv_solver.py
+  6b56863e289cd4af87d4d53e63cc42cecd6a8a2d45961dfa3eb7c334114a208c  src/verify_dyn_inv.py
+  791096cc4540d4a6598457717c0418c70640f9e2fb527994be99058be436f317  src/test_against_analytic_benchmark.py
+  56242632e4292a9fc340a66a5e47099cb035b54dbbd04bc0334285a7f9c80796  src/smoke_test_dyn_inv.py
+  64ccf9cf55dded0d2bee762e82d7d8b4f496e535990c15ee56c1b8d80e218e18  src/fem_visco_3d.py
+  6289ae807716d842b337f780187b87f77fd6b18ffc741db350ec158023c16100  src/verify_fem_enclosure.py
+  a4166ed94167c0c31dab1dd437250d569f8e469b16ea339294708f03d367e493  runs/stage1_prep/analytic_benchmark_status.json
+  3e3f10a522b1f47554b6f4bfac7e85f9ba87170b5c23a4ea70bea331eaf4e6ed  runs/stage1_prep/fem_enclosure_summary.csv
+  ae3c2376adc35daa08f875a133bb79c8a0f2819ad524dc4148235d71fa2340dc  runs/stage1_prep/fem_enclosure_verification.json
+  e50655f199b515d38b4fc75658bca1c72f674addb9fea36116737988ec0bfca9  runs/stage1_prep/fem_manifest.json
+  057ed4a99a9e6575616400003054e7db8a7a0999206a3271734255e95e6589e0  runs/stage1_prep/fem_rdyninv_solutions.json
+  c4654be68d6ca69d4e0e784c0ca9a718649109b9f3f8ede1f1910cf4aee3df8d  runs/stage1_prep/r_dyn_inv_solver.py
+  a343202febd26b2e89a014546bbed434c31ecb57d8977c5a9a729c4e2e0fe0bb  runs/stage1_prep/smoke_test_dyn_inv_report.json
+  791096cc4540d4a6598457717c0418c70640f9e2fb527994be99058be436f317  runs/stage1_prep/test_against_analytic_benchmark.py
+  6b56863e289cd4af87d4d53e63cc42cecd6a8a2d45961dfa3eb7c334114a208c  runs/stage1_prep/verify_dyn_inv.py
+  cebff27ada5014e6643f1bc6f240c00e60aec31443a974bb59b73ccb42eee6f5  runs/stage1_prep/fem_3d_data/fem_cal_const_rate_01.npz
+  53cbf55fe4a79c89faf7c095374579946eb6ffcd87b7768e93579760804b4638  runs/stage1_prep/fem_3d_data/fem_cal_const_rate_02.npz
+  2bfbbbad4db261aaddf7bc4df4fc7eda831b39e6070a1efe38b62e1438a77802  runs/stage1_prep/fem_3d_data/fem_id_const_rate_03.npz
+  4b0292609d4a977a1d24021729c0eb83aff075a6ede3f533d6c654ee6a01262a  runs/stage1_prep/fem_3d_data/fem_id_const_rate_03_rdyninv_sol.npz
+  a0c4350f05abd34d10c0983d35daa0ed2a800b93623dcaf2ea8725d89b560368  runs/stage1_prep/fem_3d_data/fem_id_const_rate_04.npz
+  d774c3d01eb4aa8e9afdb51d2b2674e23dcee615581aafe12f6e1d4acbc4c96b  runs/stage1_prep/fem_3d_data/fem_id_const_rate_04_rdyninv_sol.npz
+  f410cede02d4472cf971f7a4725da55c5bceb85b1ccca4e802d8110e9a32e126  runs/stage1_prep/fem_3d_data/fem_ood_fast_rate_01.npz
+  678c560a732b7bb00c75b1649f62532e3d67ee982148cbb15a98aff17c8a454c  runs/stage1_prep/fem_3d_data/fem_ood_fast_rate_01_rdyninv_sol.npz
+  e38aa578e9351b7cf6463c9171dd511c6169bbb4e662df30aaa5114748d4d577  runs/stage1_prep/fem_3d_data/fem_ood_fast_rate_02.npz
+  4d655aaec5f4f36afe28e730a8fe60334d5324b5f582a7c073854764f23cf46c  runs/stage1_prep/fem_3d_data/fem_ood_fast_rate_02_rdyninv_sol.npz
+  eab3bed719009395e5f4d5f2cb942f7dc76998c551618612aef101b4fde02d46  runs/stage1_prep/fem_3d_data/fem_ood_hold_relax_01.npz
+  cb39a551606c04ab9f9e5bdb358d0080eb97c3a867cd09487a99241311fd9704  runs/stage1_prep/fem_3d_data/fem_ood_hold_relax_01_rdyninv_sol.npz
+  34ee394215081a67211ed82fc8d228e266950dc41fa0dda5704897ed41a83dad  runs/stage1_prep/fem_3d_data/fem_ood_hold_relax_02.npz
+  67d9338ad124fc45da658ccb66ebdebdb81392f05e8016007638e5f34912439d  runs/stage1_prep/fem_3d_data/fem_ood_hold_relax_02_rdyninv_sol.npz
+  c74868881e59ae3f2365cfde8a7f52b423348066e0106c8182613fd0887ddbfd  runs/stage1_prep/fem_3d_data/fem_ood_preload_hist_01.npz
+  e39792d3d11c397bf6411bafc0f6cdf809bd0dace59a1a5b1225d36c6aac068a  runs/stage1_prep/fem_3d_data/fem_ood_preload_hist_01_rdyninv_sol.npz
+  74e09326bf14b53b3ae8d34197b97f055d80f256d379d6e99ead3eed676155f4  runs/stage1_prep/fem_3d_data/fem_ood_preload_hist_02.npz
+  f718fea60aa8ed2a93d5d6a5e8675b160e33dfb8025af70791c067c1b8ec9f37  runs/stage1_prep/fem_3d_data/fem_ood_preload_hist_02_rdyninv_sol.npz
+
+[7. ERRORS, EXCEPTIONS, AND REMEDIATION LOG]
+1. Initial workspace check: 62-A reference scripts (r_dyn_inv_solver.py, verify_dyn_inv.py, test_against_analytic_benchmark.py) were not pre-populated in src/; implemented from first principles in src/ and snapshotted to runs/stage1_prep/ with STD-S0-A01 and STD-S0-B01 locked at PENDING_62T_VALUES (< 1e-12).
+2. verify_dyn_inv.py: Added missing typing.Tuple import prior to execution.
+3. smoke_test_dyn_inv.py (run 1 & 2): Caught AssertionError (fwd_residual_closure_diff = 2.34e-12, then 1.40e-12 vs < 1e-12). Root-cause diagnosis revealed two numerical effects: (a) HiGHS default IPM/primal feasibility slack (~1e-12 within 1e-10 tolerance) on auxiliary slack variable r; (b) collinearity between +H_m and -H_m when l1_reg=0.0. Independent recurrence vs LP forward matrix itself agreed to 4.44e-16 - 8.88e-16. Fixed by switching to highs-ds with 1e-10 feasibility tolerances, canonical non-overlapping signed projection (g_pos = max(g_signed, 0), g_neg = max(-g_signed, 0)), and reporting both evaluated primal residual r_star and raw LP objective r_star_lp. Re-run passed at 8.88e-16 without relaxing the < 1e-12 threshold.
+4. fem_visco_3d.py (run 1): ValueError in scikit-fem 12.0.2 bilinear form a_deviatoric due to broadcasting trace(eps_u) * eye(1.0, 3) with shapes (256, 64) vs (3, 3). Fixed using exact algebraic deviatoric inner product 2*G0*(ddot(eps_u, eps_v) - (1/3)*trace(eps_u)*trace(eps_v)); re-run succeeded cleanly.
+5. verify_fem_enclosure.py: Python 3.12 environment has scikit-fem 12.0.2 and scipy 1.18.1 without pandas; replaced pandas CSV export with stdlib csv.DictWriter for native Python 3.12 execution with zero errors.
+================================================================================
+END OF ANTIGRAVITY STAGE REPORT
+================================================================================

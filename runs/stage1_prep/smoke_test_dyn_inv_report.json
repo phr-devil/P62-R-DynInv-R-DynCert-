@@ -1,0 +1,155 @@
+{
+  "purpose": "CONNECTIVITY_SMOKE_TEST_ONLY (NOT 62-T STD-S0-A01 / STD-S0-B01)",
+  "elapsed_sec": 6.9448,
+  "lp_design_matrix": {
+    "shape": [
+      80,
+      6
+    ],
+    "expected_cols_1_plus_2M_plus_bias": 6,
+    "pos_neg_prony_concat_err": 0.0,
+    "col_layout": {
+      "static_g0": [
+        0
+      ],
+      "pos_prony_cols": [
+        1,
+        2
+      ],
+      "neg_prony_cols": [
+        3,
+        4
+      ],
+      "bias_col": [
+        5
+      ]
+    }
+  },
+  "prony_lp_recovery": {
+    "max_param_error": 6.661338147750939e-16,
+    "channels": [
+      {
+        "channel": 0,
+        "err_g0": 2.220446049250313e-16,
+        "err_g_signed": 6.661338147750939e-16,
+        "err_bias": 0.0,
+        "r_inf_fit": 3.552713678800501e-15
+      },
+      {
+        "channel": 1,
+        "err_g0": 1.1102230246251565e-16,
+        "err_g_signed": 5.551115123125783e-17,
+        "err_bias": 1.3877787807814457e-17,
+        "r_inf_fit": 1.7763568394002505e-15
+      }
+    ]
+  },
+  "enclosure_smoke_summary": {
+    "n_independent_trajectories": 3,
+    "n_certified_trajectories": 3,
+    "n_abstained_trajectories": 0,
+    "abstain_rate_pct": 0.0,
+    "traj_covered_count": "3/3",
+    "traj_coverage_pct": 100.0,
+    "traj_coverage_binom_se": 0.0,
+    "traj_coverage_clopper_pearson_95ci": [
+      29.24,
+      100.0
+    ],
+    "uncond_traj_covered_count": "3/3",
+    "uncond_traj_coverage_pct": 100.0,
+    "uncond_clopper_pearson_95ci": [
+      29.24,
+      100.0
+    ],
+    "safe_nonfalse_count": "3/3",
+    "safe_nonfalse_pct": 100.0,
+    "safe_clopper_pearson_95ci": [
+      29.24,
+      100.0
+    ],
+    "mean_per_traj_frame_in_enclosure_pct": 100.0,
+    "pooled_frame_in_enclosure_pct": 100.0,
+    "total_eval_frames": 240,
+    "total_violation_frames": 0,
+    "worst_max_enclosure_violation": 0.0,
+    "worst_fwd_closure_diff": 8.881784197001252e-16,
+    "worst_point_max_abs_err": 0.07152974170747783,
+    "mean_traj_point_rmse": 0.028520482778193617,
+    "mean_traj_point_mae": 0.021805721033352085,
+    "mean_enclosure_width": 0.09961401840855416
+  },
+  "total_enclosure_lps_solved": 486,
+  "per_trajectory": [
+    {
+      "trajectory_id": "smoke_traj_01_ramp",
+      "n_frames": 80,
+      "n_channels": 2,
+      "abstained": false,
+      "solver_r_star": 0.03982568874605441,
+      "independent_max_fwd_residual": 0.0398256887460553,
+      "per_channel_max_fwd_residual": [
+        0.0398256887460553,
+        0.0398256887460291
+      ],
+      "fwd_residual_closure_diff": 8.881784197001252e-16,
+      "point_max_abs_err": 0.07152974170747783,
+      "point_rmse": 0.029164965792751813,
+      "point_mae": 0.022528951606244258,
+      "n_eval_frames": 80,
+      "max_enclosure_violation": 0.0,
+      "n_violation_frames": 0,
+      "frame_in_enclosure_frac": 1.0,
+      "traj_covered": 1,
+      "mean_enclosure_width": 0.08883418406367831,
+      "max_enclosure_width": 0.10452627307317464
+    },
+    {
+      "trajectory_id": "smoke_traj_02_hold",
+      "n_frames": 80,
+      "n_channels": 2,
+      "abstained": false,
+      "solver_r_star": 0.03908324019556453,
+      "independent_max_fwd_residual": 0.03908324019556364,
+      "per_channel_max_fwd_residual": [
+        0.03908324019556364,
+        0.03908324019554121
+      ],
+      "fwd_residual_closure_diff": 8.881784197001252e-16,
+      "point_max_abs_err": 0.07042454820106991,
+      "point_rmse": 0.028419400069095338,
+      "point_mae": 0.021140058409436734,
+      "n_eval_frames": 80,
+      "max_enclosure_violation": 0.0,
+      "n_violation_frames": 0,
+      "frame_in_enclosure_frac": 1.0,
+      "traj_covered": 1,
+      "mean_enclosure_width": 0.09461161333815718,
+      "max_enclosure_width": 0.12121190207204975
+    },
+    {
+      "trajectory_id": "smoke_traj_03_preload",
+      "n_frames": 80,
+      "n_channels": 2,
+      "abstained": false,
+      "solver_r_star": 0.03597304081113073,
+      "independent_max_fwd_residual": 0.03597304081113073,
+      "per_channel_max_fwd_residual": [
+        0.03597304081113073,
+        0.035973040811120516
+      ],
+      "fwd_residual_closure_diff": 0.0,
+      "point_max_abs_err": 0.060197237588981434,
+      "point_rmse": 0.027977082472733703,
+      "point_mae": 0.02174815308437526,
+      "n_eval_frames": 80,
+      "max_enclosure_violation": 0.0,
+      "n_violation_frames": 0,
+      "frame_in_enclosure_frac": 1.0,
+      "traj_covered": 1,
+      "mean_enclosure_width": 0.11539625782382701,
+      "max_enclosure_width": 0.22162155716715803
+    }
+  ],
+  "smoke_test_passed": true
+}

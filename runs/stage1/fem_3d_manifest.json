@@ -1,0 +1,192 @@
+{
+  "skfem_version": "12.0.2",
+  "domain_mm": [
+    20.0,
+    20.0,
+    8.0
+  ],
+  "mesh_grid": [
+    8,
+    8,
+    4
+  ],
+  "element_type": "Hex8 (ElementVector(ElementHex1))",
+  "n_nodes": 405,
+  "n_elements": 256,
+  "n_total_dofs": 1215,
+  "n_free_dofs": 972,
+  "dt_sec": 0.05,
+  "n_steps": 70,
+  "material": {
+    "E0_mpa": 1.2,
+    "nu": 0.4,
+    "G0_mpa": 0.4285714285714286,
+    "K0_mpa": 2.0000000000000004,
+    "prony_deviatoric_g_inf": 0.5,
+    "prony_deviatoric_g_modes": [
+      0.3,
+      0.2
+    ],
+    "prony_deviatoric_tau_modes_sec": [
+      0.35,
+      2.5
+    ],
+    "footprint": {
+      "type": "gaussian",
+      "cx": 10.0,
+      "cy": 10.0,
+      "sigma": 4.5,
+      "fp_area_mm2": 120.63783125445488
+    }
+  },
+  "channel_names": [
+    "ch0_disp_center_mm",
+    "ch1_disp_offcenter_mm",
+    "ch2_bot_stress_zz_mpa",
+    "ch3_mid_strain_xx"
+  ],
+  "readout_indices": {
+    "node_center": 364,
+    "node_off": 382,
+    "dof_uz_center": 1094,
+    "dof_uz_off": 1148,
+    "bot_elem_idx": [
+      18,
+      19,
+      20,
+      21,
+      26,
+      27,
+      28,
+      29,
+      34,
+      35,
+      36,
+      37,
+      42,
+      43,
+      44,
+      45
+    ],
+    "mid_elem_idx": [
+      82,
+      83,
+      84,
+      85,
+      90,
+      91,
+      92,
+      93,
+      98,
+      99,
+      100,
+      101,
+      106,
+      107,
+      108,
+      109,
+      146,
+      147,
+      148,
+      149,
+      154,
+      155,
+      156,
+      157,
+      162,
+      163,
+      164,
+      165,
+      170,
+      171,
+      172,
+      173
+    ]
+  },
+  "trajectories": [
+    {
+      "trajectory_id": "fem_cal_ramp_01",
+      "split": "cal",
+      "domain": "id_ramp",
+      "has_preload_warmup": false,
+      "npz_path": "fem_3d_data/fem_cal_ramp_01.npz"
+    },
+    {
+      "trajectory_id": "fem_cal_ramp_02",
+      "split": "cal",
+      "domain": "id_ramp",
+      "has_preload_warmup": false,
+      "npz_path": "fem_3d_data/fem_cal_ramp_02.npz"
+    },
+    {
+      "trajectory_id": "fem_id_ramp_01",
+      "split": "test_id_ramp",
+      "domain": "id_ramp",
+      "has_preload_warmup": false,
+      "npz_path": "fem_3d_data/fem_id_ramp_01.npz"
+    },
+    {
+      "trajectory_id": "fem_id_ramp_02",
+      "split": "test_id_ramp",
+      "domain": "id_ramp",
+      "has_preload_warmup": false,
+      "npz_path": "fem_3d_data/fem_id_ramp_02.npz"
+    },
+    {
+      "trajectory_id": "fem_ood_quasistatic_01",
+      "split": "test_ood_quasistatic",
+      "domain": "ood_quasistatic",
+      "has_preload_warmup": false,
+      "npz_path": "fem_3d_data/fem_ood_quasistatic_01.npz"
+    },
+    {
+      "trajectory_id": "fem_ood_quasistatic_02",
+      "split": "test_ood_quasistatic",
+      "domain": "ood_quasistatic",
+      "has_preload_warmup": false,
+      "npz_path": "fem_3d_data/fem_ood_quasistatic_02.npz"
+    },
+    {
+      "trajectory_id": "fem_ood_fast_ramp_01",
+      "split": "test_ood_fast_ramp",
+      "domain": "ood_fast_ramp",
+      "has_preload_warmup": false,
+      "npz_path": "fem_3d_data/fem_ood_fast_ramp_01.npz"
+    },
+    {
+      "trajectory_id": "fem_ood_fast_ramp_02",
+      "split": "test_ood_fast_ramp",
+      "domain": "ood_fast_ramp",
+      "has_preload_warmup": false,
+      "npz_path": "fem_3d_data/fem_ood_fast_ramp_02.npz"
+    },
+    {
+      "trajectory_id": "fem_ood_step_hold_01",
+      "split": "test_ood_step_hold",
+      "domain": "ood_step_hold",
+      "has_preload_warmup": false,
+      "npz_path": "fem_3d_data/fem_ood_step_hold_01.npz"
+    },
+    {
+      "trajectory_id": "fem_ood_step_hold_02",
+      "split": "test_ood_step_hold",
+      "domain": "ood_step_hold",
+      "has_preload_warmup": false,
+      "npz_path": "fem_3d_data/fem_ood_step_hold_02.npz"
+    },
+    {
+      "trajectory_id": "fem_ood_preload_01",
+      "split": "test_ood_preload",
+      "domain": "ood_preload_history",
+      "has_preload_warmup": true,
+      "npz_path": "fem_3d_data/fem_ood_preload_01.npz"
+    },
+    {
+      "trajectory_id": "fem_ood_preload_02",
+      "split": "test_ood_preload",
+      "domain": "ood_preload_history",
+      "has_preload_warmup": true,
+      "npz_path": "fem_3d_data/fem_ood_preload_02.npz"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "benchmark_status": "PENDING_62T_VALUES",
+  "assertion_tol_locked": 1e-12,
+  "pending_benchmarks": [
+    "STD-S0-A01",
+    "STD-S0-B01"
+  ],
+  "registry": {
+    "STD-S0-A01": {
+      "status": "PENDING_62T_VALUES",
+      "description": "62-T exact closed-form Prony / Boltzmann dynamic inversion benchmark A01",
+      "reference_values": "PENDING_62T_VALUES",
+      "assertion_tol": 1e-12
+    },
+    "STD-S0-B01": {
+      "status": "PENDING_62T_VALUES",
+      "description": "62-T exact worst-case outer-enclosure radius / dual-bound benchmark B01",
+      "reference_values": "PENDING_62T_VALUES",
+      "assertion_tol": 1e-12
+    }
+  }
+}

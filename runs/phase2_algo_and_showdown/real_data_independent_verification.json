@@ -1,0 +1,31 @@
+{
+  "stage": "P62 Phase II Independent Real-Data Containment Verification",
+  "elapsed_sec": 0.2392,
+  "enclosure_tol": 1e-09,
+  "leakage_audits": {
+    "remodel_opto_tactile": {
+      "zero_leakage_verified": true,
+      "n_train": 3,
+      "n_val": 2,
+      "n_test": 18
+    },
+    "empa_piezoresistive_elastomer": {
+      "zero_leakage_verified": true,
+      "n_train": 6,
+      "n_val": 2,
+      "n_test": 7
+    },
+    "soft_inductive_tactile": {
+      "zero_leakage_verified": true,
+      "n_train": 2,
+      "n_val": 1,
+      "n_test": 10
+    }
+  },
+  "r_dyn_inv_global_audit": {
+    "total_valid_non_abstained_frames": 4009,
+    "total_valid_frame_violations": 0,
+    "max_valid_frame_violation": 0.0,
+    "zero_false_certificates_verified": true
+  }
+}

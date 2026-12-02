@@ -1,0 +1,15 @@
+benchmark_id,subcase,exact_rational,exact_float,computed_float,abs_error,tol,indep_forward_residual,indep_trajectory_legal,status,notes
+STD-S0-A01-Bias,n=5_diameter,781/1024,0.7626953125,0.7626953125,0.0,1e-12,0.0,True,PASS,"Coupled y[0]=0.5 blind start, b0 in [-0.5,0.5], s[0]=0.5-b0"
+STD-S0-A01-Decay,n=1_diameter,1/4,0.25,0.25,0.0,1e-12,0.0,True,PASS,"Unknown decaying s(0) in [-0.5,0.5], blind start n=1..5"
+STD-S0-B01,n=1_diameter,1/10,0.1,0.10000000000000009,8.326672684688674e-17,1e-12,0.0,True,PASS,"Observation center (y1+y2)/2, delta=0.15, n=1 diameter"
+STD-S1-A01-Homo,worst_collision_diameter,1/10,0.1,0.1,0.0,1e-12,0.0,True,PASS,"Homogeneous 2-channel G_inf=2, delta=0.1"
+STD-S1-A01-Hetero,worst_collision_diameter,1/15,0.06666666666666667,0.06666666666666667,0.0,1e-12,0.0,True,PASS,"Heterogeneous reverse-creep 2-channel Ch1(3) + Ch2(1,-0.5), delta=0.1"
+STD-S1-B01,post_wipeout_steady_output,3/4,0.75,0.75,0.0,1e-12,0.0,True,PASS,"M=3 Preisach Wipe-out at n=2, merged y[2:]=[1.0,0.5,0.75,0.75], y[4]=y[5]=3/4"
+STD-S2-A01,n=1_cal_perturbed_diameter,2/19,0.10526315789473684,0.10526315789473717,3.3306690738754696e-16,1e-12,7.216449660063518e-16,True,PASS,"Calibration uncertainty rho=0.05, delta=0.15, n=1 worst diameter = 2*0.15/(0.95*3)"
+STD-T2-A01,equal_budget_2_2,1/5,0.2,0.2,0.0,1e-12,0.0,True,PASS,"Total modulus budget 4, equal split (2,2), n=1 diameter"
+STD-T2-A01,concentrated_budget_3_1,2/15,0.13333333333333333,0.13333333333333333,0.0,1e-12,0.0,True,PASS,"Total modulus budget 4, concentrated split (3,1), n=1 diameter"
+STD-T3-A01,homo_single_relax_hold,7/16,0.4375,0.4375,0.0,1e-12,0.0,True,PASS,"Homogeneous single-relaxation Y0=0.5, delta=0.2, K=2 diameter = 7/16"
+STD-T3-A01,hetero_dual_channel,1/5,0.2,0.2,0.0,1e-12,0.0,True,PASS,"Heterogeneous 2-channel Ch1(G_inf=2) + Ch2(2,1,0.25), diameter = 1/5"
+STD-T4-A01,series_visco_hysteresis_reversal,3/20,0.15,0.1499999999999999,8.326672684688674e-17,1e-12,0.0,True,PASS,"Series H[V[p]] play deadzone w_d=0.15, k_h=2.0, delta=0.15 -> diam = 3/20"
+STD-T5-A01,O(K^2)_vs_naive_2^K_lossless,67/8,8.375,8.375,0.0,1e-12,0.0,True,PASS,O(K^2) (25 branches) == naive 2^K x 2^K (256 branches)
+STD-T5-A01,constrained_sat_terminal_dev,3/5,0.6,0.6000000000000001,1.1102230246251565e-16,1e-12,0.0,True,PASS,"Ref p1=[0,2,2,2,2], p_cap=13/5, monotone saturated p2 -> p2[4]-p1[4] = 3/5"

@@ -1,0 +1,27 @@
+# Raw & processed large datasets
+data/raw/
+data/processed/
+*.hdf5
+*.h5
+*.zip
+*.tar.gz
+*.mat
+*.parquet
+
+# Model weights, caches, logs & OS metadata
+*.pt
+*.pth
+*.ckpt
+*.onnx
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+*.log
+.DS_Store
+Thumbs.db
+
+# Environment variables & secrets
+.env
+*secret*
+*token*
+*credential*
