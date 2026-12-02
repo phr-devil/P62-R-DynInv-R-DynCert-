@@ -1,24 +1,35 @@
 """
-R-DynCert (P62 Phase II) — System-Level Global Dynamic Collision Certifier.
+R-DynCert (P62 V2.0) — System-Level Global Dynamic Collision Certifier.
 
-Features:
-1. Strict tri-state certification output:
-   - SEPARATED  (J <= 0): provably no dangerous collision on legal load set P.
-   - COLLISION  (J > 0):  returns a legal witness pair (p1, p2) independently checked
-                          against the raw forward physical recurrence.
-   - UNRESOLVED:          solver did not reach a certified optimal/infeasible status.
-2. Exact multi-channel signed-Prony linear viscoelastic collision certifier
-   (with unknown initial Maxwell state Y0, constant bias B0, and multiplicative
-   calibration uncertainty rho).
-3. Theorem T5.1 O(K^2) monotone hard-saturation branch compression (phi(u) = min(u, S))
-   plus naive 2^K x 2^K enumerator for lossless equivalence verification.
-4. Theorem T4.2 series viscoelastic-hysteresis deadzone H[V[p]] collision certifier.
-5. Discrete Preisach relay bank forward operator for Wipe-out verification.
+V2.0 Hardened Mathematical Certificate Kernel:
+1. Strict tri-state certification output with conservative numerical margin eta_num = 1e-9:
+   - SEPARATED  : provably no dangerous collision (D_upper + eta_num <= eps_req).
+   - COLLISION  : returns a legal witness pair (p1, p2) independently verified through
+                  the true raw forward physical operator with D_lower > eps_req + eta_num.
+   - UNRESOLVED : returned whenever an outer relaxation cannot be matched by a verified
+                  nonlinear witness, OR whenever ANY LP/MILP subproblem encounters a
+                  numerical failure / iteration limit / non-optimal non-infeasible status.
+2. Dual-track T5.1 hard-saturation solver:
+   - `check_output_monotonicity_sufficient_cond()` checks whether unsaturated output u[n]
+     is guaranteed monotonically non-decreasing; ONLY then may O(K^2) single-switch
+     branch compression be used.
+   - Otherwise, `certify_saturation_milp()` uses `scipy.optimize.milp` (HiGHS MILP)
+     with binary saturation indicators z_i[n] in {0, 1} and exact Big-M encoding of
+     phi(u) = min(u, S), capturing arbitrary relaxation-desaturation patterns (e.g. 0->1->0->0).
+3. Strict two-sided T4.2 series viscoelastic-hysteresis certificate [D_lower, D_upper]:
+   - Linear relaxation |u1 - u2| <= 2*delta/k_h + 2*w_d yields ONLY the upper bound D_upper.
+   - Never emits COLLISION without passing the true nonlinear play operator H[V[p]].
+4. Dual calibration uncertainty modes:
+   - `calibration_mode="shared"` (Mode A): both trajectories share perturbed gain g in [1-rho, 1+rho].
+   - `calibration_mode="joint"`  (Mode B): trajectories may take independent gains g1, g2 in [1-rho, 1+rho].
+5. Strict Primal-Dual HiGHS status gate:
+   - Only `status == 2` (provably primal infeasible) may prune a branch; any numerical failure
+     escalates the global certificate to UNRESOLVED.
 """
 
 from typing import Dict, List, Optional, Sequence, Tuple
 import numpy as np
-from scipy.optimize import linprog
+from scipy.optimize import Bounds, LinearConstraint, milp
 
 from r_dyn_inv_solver import (
     HIGHS_OPTIONS,
@@ -27,6 +38,24 @@ from r_dyn_inv_solver import (
     compute_piecewise_linear_stiffness,
     validate_prony_positivity,
 )
+
+DEFAULT_ETA_NUM = 1e-9
+
+
+def _classify_highs_status(res) -> str:
+    """
+    Strict HiGHS status classifier for both linprog and milp.
+    - status == 0 and res.success -> 'OPTIMAL'
+    - status == 2                 -> 'INFEASIBLE' (provably primal infeasible; safe to prune)
+    - anything else               -> 'NUMERICAL_FAILURE' (MUST escalate to UNRESOLVED)
+    """
+    if res is None:
+        return "NUMERICAL_FAILURE"
+    if getattr(res, "status", -1) == 0 and getattr(res, "success", False):
+        return "OPTIMAL"
+    if getattr(res, "status", -1) == 2:
+        return "INFEASIBLE"
+    return "NUMERICAL_FAILURE"
 
 
 def _eval_raw_pwl_forward(
@@ -38,7 +67,7 @@ def _eval_raw_pwl_forward(
     b0: float = 0.0,
     S: Optional[float] = None,
 ) -> Tuple[np.ndarray, np.ndarray]:
-    """Raw step-by-step forward physical recurrence for witness self-check."""
+    """Raw step-by-step forward physical recurrence for witness verification."""
     p_arr = np.asarray(p, dtype=np.float64).reshape(-1)
     K = len(p_arr) - 1
     M = len(G_tilde)
@@ -52,6 +81,28 @@ def _eval_raw_pwl_forward(
         u[n] = float(G_inf) * p_arr[n] + float(np.sum(s)) + float(b0)
     y = np.minimum(u, float(S)) if S is not None else u.copy()
     return u, y
+
+
+def eval_play_operator(
+    u: Sequence[float],
+    w_d: float,
+    k_h: float = 1.0,
+    q0: Optional[float] = None,
+) -> np.ndarray:
+    """
+    Exact discrete nonlinear play/backlash operator H_{w_d, k_h}:
+        q[0] = u[0] if q0 is None else q0
+        q[n] = max(u[n] - w_d, min(u[n] + w_d, q[n-1]))
+        y[n] = k_h * q[n]
+    """
+    u_arr = np.asarray(u, dtype=np.float64).reshape(-1)
+    wd = float(w_d)
+    kh = float(k_h)
+    q = np.zeros(len(u_arr), dtype=np.float64)
+    q[0] = float(u_arr[0]) if q0 is None else float(q0)
+    for n in range(1, len(u_arr)):
+        q[n] = max(u_arr[n] - wd, min(u_arr[n] + wd, q[n - 1]))
+    return kh * q
 
 
 def _parse_channels(
@@ -86,6 +137,49 @@ def _parse_channels(
     return parsed
 
 
+def check_output_monotonicity_sufficient_cond(
+    G_inf: float,
+    G_tilde: Sequence[float],
+    alphas: Sequence[float],
+    V_max: float = 5.0,
+    dt: float = 1.0,
+    K: int = 4,
+    min_dp: float = 0.0,
+) -> Dict[str, object]:
+    """
+    Check the sufficient condition guaranteeing that unsaturated viscoelastic output u[n]
+    is monotonically non-decreasing across all legal monotone loading trajectories
+    with p[n] - p[n-1] >= min_dp >= 0:
+
+        u[n] - u[n-1] = (G_inf + sum_k G_tilde_k) * dp[n] - sum_k (1 - alpha_k) * s_k[n-1]
+
+    Sufficient condition:
+      - If no positive relaxing Prony mode exists (all G_tilde_k <= 0 or alpha_k >= 1):
+        u[n] is unconditionally monotone non-decreasing for any min_dp >= 0.
+      - Otherwise, requires min_dp > 0 large enough to strictly dominate the worst-case
+        relaxation decay of all positive modes over horizon K.
+    """
+    gt = np.asarray(G_tilde, dtype=np.float64)
+    al = np.asarray(alphas, dtype=np.float64)
+    g_inst = float(G_inf) + (float(np.sum(gt)) if len(gt) > 0 else 0.0)
+
+    max_relax_drop = 0.0
+    for g_k, a_k in zip(gt, al):
+        if g_k > 1e-15 and a_k < 1.0 - 1e-15:
+            # Max s_k[n-1] over K-1 steps of max increment V_max * dt
+            max_s = float(g_k) * float(V_max) * float(dt) * (1.0 - (float(a_k) ** max(1, K - 1))) / (1.0 - float(a_k))
+            max_relax_drop += (1.0 - float(a_k)) * max_s
+
+    guaranteed = bool(g_inst > 0.0 and (g_inst * float(min_dp) >= max_relax_drop - 1e-15))
+    return {
+        "output_monotone_guaranteed": guaranteed,
+        "g_inst": g_inst,
+        "max_relax_drop": max_relax_drop,
+        "min_dp_required": (max_relax_drop / g_inst) if g_inst > 0.0 else float("inf"),
+        "min_dp_provided": float(min_dp),
+    }
+
+
 def certify_linear_viscoelastic_collision(
     K: int,
     dt: float,
@@ -101,37 +195,33 @@ def certify_linear_viscoelastic_collision(
     p_min: float = 0.0,
     p0_fixed: float = 0.0,
     hold_after_step: Optional[int] = None,
+    calibration_mode: str = "shared",
+    p1_fixed: Optional[Sequence[float]] = None,
+    eta_num: float = DEFAULT_ETA_NUM,
 ) -> Dict[str, object]:
     """
     Exact system-level global collision certifier for multi-channel linear viscoelastic
-    sensor arrays over legal load set P:
-        p[0] = p0_fixed,  p[n] in [p_min, H],  |p[n] - p[n-1]| <= V_max * dt
-        s_{i,m}(0) in [-Y0_i, Y0_i],  b_{0,i} in [-B0_i, B0_i]
-        |y_{1,i}[n] - y_{2,i}[n]| <= 2 * delta   for all i, n = 1..K.
+    sensor arrays over legal load set P.
 
-    Under multiplicative calibration uncertainty rho in [0, 1):
-        y_i[n] = (1 +/- rho) * u_i[n]
-    The worst-case smallest effective stiffness scale is (1 - rho), which expands the
-    collision diameter by 1 / (1 - rho).
-
-    Computes:
-        worst_diameter = max_{n in target_steps} max_{p1, p2 in P} (p1[n] - p2[n])
-        J = worst_diameter - eps_req
-    Tri-state output:
-        SEPARATED  if J <= 0
-        COLLISION  if J > 0 (with raw-forward verified witness pair p1, p2)
-        UNRESOLVED if any LP fails to reach optimal status.
+    Calibration Modes:
+    - `calibration_mode="shared"` (Mode A): both trajectories share a single physical
+      gain perturbation g in [1-rho, 1+rho]:
+          |(1 - rho) * (u1[n] - u2[n])| <= 2 * delta
+    - `calibration_mode="joint"` (Mode B): trajectories may take independent gain
+      perturbations g1, g2 in [1-rho, 1+rho] (interleaved envelope for u >= 0):
+          (1 - rho) * u1[n] - (1 + rho) * u2[n] <= 2 * delta
+          (1 - rho) * u2[n] - (1 + rho) * u1[n] <= 2 * delta
     """
     if not (0.0 <= rho < 1.0):
         raise ValueError(f"rho must be in [0, 1), got {rho}")
+    if calibration_mode not in ("shared", "joint"):
+        raise ValueError(f"calibration_mode must be 'shared' or 'joint', got {calibration_mode}")
 
     parsed = _parse_channels(channels, dt, K)
     n_ch = len(parsed)
     tot_m = sum(ch["M"] for ch in parsed)
     step_lim = float(V_max) * float(dt)
 
-    # Decision variables for two trajectories:
-    # [p1[0..K], p2[0..K], s1_0[0..tot_m-1], s2_0[0..tot_m-1], b1[0..C-1], b2[0..C-1]]
     n_p = K + 1
     off_p1 = 0
     off_p2 = n_p
@@ -146,7 +236,6 @@ def certify_linear_viscoelastic_collision(
     A_eq_rows = []
     b_eq_vals = []
 
-    # Slew rate constraints for both trajectories
     for off in (off_p1, off_p2):
         for n in range(1, K + 1):
             r1 = np.zeros(n_vars, dtype=np.float64)
@@ -169,26 +258,50 @@ def certify_linear_viscoelastic_collision(
                 A_eq_rows.append(re)
                 b_eq_vals.append(0.0)
 
-    # Observation indistinguishability |(1 - rho)*(u1[n] - u2[n])| <= 2*delta for n = 1..K
-    eff_scale = 1.0 - float(rho)
+    scale_lo = 1.0 - float(rho)
+    scale_hi = 1.0 + float(rho)
     m_off = 0
     for ci, ch in enumerate(parsed):
         M_i = ch["M"]
         U_p = ch["U_p"]
         U_s0 = ch["U_s0"]
         for n in range(1, K + 1):
-            row = np.zeros(n_vars, dtype=np.float64)
-            row[off_p1 : off_p1 + n_p] = eff_scale * U_p[n, :]
-            row[off_p2 : off_p2 + n_p] = -eff_scale * U_p[n, :]
-            if M_i > 0:
-                row[off_s1 + m_off : off_s1 + m_off + M_i] = eff_scale * U_s0[n, :]
-                row[off_s2 + m_off : off_s2 + m_off + M_i] = -eff_scale * U_s0[n, :]
-            row[off_b1 + ci] = 1.0
-            row[off_b2 + ci] = -1.0
-            A_ub_rows.append(row)
-            b_ub_vals.append(2.0 * float(delta))
-            A_ub_rows.append(-row)
-            b_ub_vals.append(2.0 * float(delta))
+            if calibration_mode == "shared":
+                row = np.zeros(n_vars, dtype=np.float64)
+                row[off_p1 : off_p1 + n_p] = scale_lo * U_p[n, :]
+                row[off_p2 : off_p2 + n_p] = -scale_lo * U_p[n, :]
+                if M_i > 0:
+                    row[off_s1 + m_off : off_s1 + m_off + M_i] = scale_lo * U_s0[n, :]
+                    row[off_s2 + m_off : off_s2 + m_off + M_i] = -scale_lo * U_s0[n, :]
+                row[off_b1 + ci] = 1.0
+                row[off_b2 + ci] = -1.0
+                A_ub_rows.append(row)
+                b_ub_vals.append(2.0 * float(delta))
+                A_ub_rows.append(-row)
+                b_ub_vals.append(2.0 * float(delta))
+            else:
+                # Joint mode: (1-rho)*u1 - (1+rho)*u2 <= 2*delta  AND  (1-rho)*u2 - (1+rho)*u1 <= 2*delta
+                row1 = np.zeros(n_vars, dtype=np.float64)
+                row1[off_p1 : off_p1 + n_p] = scale_lo * U_p[n, :]
+                row1[off_p2 : off_p2 + n_p] = -scale_hi * U_p[n, :]
+                if M_i > 0:
+                    row1[off_s1 + m_off : off_s1 + m_off + M_i] = scale_lo * U_s0[n, :]
+                    row1[off_s2 + m_off : off_s2 + m_off + M_i] = -scale_hi * U_s0[n, :]
+                row1[off_b1 + ci] = 1.0
+                row1[off_b2 + ci] = -1.0
+                A_ub_rows.append(row1)
+                b_ub_vals.append(2.0 * float(delta))
+
+                row2 = np.zeros(n_vars, dtype=np.float64)
+                row2[off_p2 : off_p2 + n_p] = scale_lo * U_p[n, :]
+                row2[off_p1 : off_p1 + n_p] = -scale_hi * U_p[n, :]
+                if M_i > 0:
+                    row2[off_s2 + m_off : off_s2 + m_off + M_i] = scale_lo * U_s0[n, :]
+                    row2[off_s1 + m_off : off_s1 + m_off + M_i] = -scale_hi * U_s0[n, :]
+                row2[off_b2 + ci] = 1.0
+                row2[off_b1 + ci] = -1.0
+                A_ub_rows.append(row2)
+                b_ub_vals.append(2.0 * float(delta))
         m_off += M_i
 
     A_ub = np.vstack(A_ub_rows)
@@ -197,9 +310,19 @@ def certify_linear_viscoelastic_collision(
     b_eq = np.asarray(b_eq_vals, dtype=np.float64) if b_eq_vals else None
 
     bounds: List[Tuple[Optional[float], Optional[float]]] = []
-    for _ in range(2):
+    if p1_fixed is not None:
+        p1f = np.asarray(p1_fixed, dtype=np.float64).reshape(-1)
+        if len(p1f) != n_p:
+            raise ValueError(f"p1_fixed must have length {n_p}, got {len(p1f)}")
+        for v in p1f:
+            bounds.append((float(v), float(v)))
+    else:
         bounds.append((float(p0_fixed), float(p0_fixed)))
         bounds.extend([(float(p_min), float(H))] * K)
+
+    bounds.append((float(p0_fixed), float(p0_fixed)))
+    bounds.extend([(float(p_min), float(H))] * K)
+
     for _ in range(2):
         for ch in parsed:
             y0_i = max(float(Y0), float(ch["Y0"]))
@@ -220,12 +343,16 @@ def certify_linear_viscoelastic_collision(
         c[off_p1 + n] = -1.0
         c[off_p2 + n] = 1.0
         res = _solve_lp_highs(c=c, A_ub=A_ub, b_ub=b_ub, A_eq=A_eq, b_eq=b_eq, bounds=bounds)
-        if not res.success:
+        st = _classify_highs_status(res)
+        if st != "OPTIMAL":
             return {
                 "status": "UNRESOLVED",
                 "J": float("nan"),
                 "worst_diameter": float("nan"),
-                "message": f"LP failed at step n={n}: {res.message}",
+                "D_lower": float("nan"),
+                "D_upper": float("nan"),
+                "calibration_mode": calibration_mode,
+                "message": f"LP status={st} at step n={n}: {getattr(res, 'message', '')}",
             }
         diam_n = float(-res.fun)
         per_step_diam[n] = diam_n
@@ -233,9 +360,6 @@ def certify_linear_viscoelastic_collision(
             best_diam = diam_n
             best_step = n
             best_x = res.x.copy()
-
-    J = float(best_diam - float(eps_req))
-    status = "COLLISION" if J > 1e-12 else "SEPARATED"
 
     p1 = best_x[off_p1 : off_p1 + n_p]
     p2 = best_x[off_p2 : off_p2 + n_p]
@@ -249,27 +373,51 @@ def certify_linear_viscoelastic_collision(
     m_off = 0
     for ci, ch in enumerate(parsed):
         M_i = ch["M"]
-        _, y1 = _eval_raw_pwl_forward(
-            p1, ch["G_inf"] * eff_scale, ch["G_tilde"] * eff_scale, ch["alphas"],
-            s0=s1_all[m_off : m_off + M_i] * eff_scale, b0=float(b1_all[ci]),
+        u1, _ = _eval_raw_pwl_forward(
+            p1, ch["G_inf"], ch["G_tilde"], ch["alphas"],
+            s0=s1_all[m_off : m_off + M_i], b0=0.0,
         )
-        _, y2 = _eval_raw_pwl_forward(
-            p2, ch["G_inf"] * eff_scale, ch["G_tilde"] * eff_scale, ch["alphas"],
-            s0=s2_all[m_off : m_off + M_i] * eff_scale, b0=float(b2_all[ci]),
+        u2, _ = _eval_raw_pwl_forward(
+            p2, ch["G_inf"], ch["G_tilde"], ch["alphas"],
+            s0=s2_all[m_off : m_off + M_i], b0=0.0,
         )
-        max_obs_diff = max(max_obs_diff, float(np.max(np.abs(y1[1:] - y2[1:]))))
+        if calibration_mode == "shared":
+            y1 = scale_lo * u1 + float(b1_all[ci])
+            y2 = scale_lo * u2 + float(b2_all[ci])
+            diff = float(np.max(np.abs(y1[1:] - y2[1:])))
+        else:
+            # In joint mode, check minimum achievable gap over g1, g2 in [1-rho, 1+rho]
+            lo1 = np.minimum(scale_lo * u1[1:], scale_hi * u1[1:]) + float(b1_all[ci])
+            hi1 = np.maximum(scale_lo * u1[1:], scale_hi * u1[1:]) + float(b1_all[ci])
+            lo2 = np.minimum(scale_lo * u2[1:], scale_hi * u2[1:]) + float(b2_all[ci])
+            hi2 = np.maximum(scale_lo * u2[1:], scale_hi * u2[1:]) + float(b2_all[ci])
+            gap = np.maximum(0.0, np.maximum(lo1 - hi2, lo2 - hi1))
+            diff = float(np.max(gap))
+        max_obs_diff = max(max_obs_diff, diff)
         m_off += M_i
+
+    witness_valid = bool(max_obs_diff <= 2.0 * float(delta) + 1e-9)
+    J = float(best_diam - float(eps_req))
+    if best_diam + float(eta_num) <= float(eps_req):
+        status = "SEPARATED"
+    elif best_diam > float(eps_req) + float(eta_num) and witness_valid:
+        status = "COLLISION"
+    else:
+        status = "UNRESOLVED"
 
     return {
         "status": status,
         "J": J,
         "worst_diameter": best_diam,
+        "D_lower": best_diam if witness_valid else 0.0,
+        "D_upper": best_diam,
         "worst_step": best_step,
         "per_step_diameter": per_step_diam,
+        "calibration_mode": calibration_mode,
         "witness_p1": p1,
         "witness_p2": p2,
         "witness_max_obs_diff": max_obs_diff,
-        "witness_valid": bool(max_obs_diff <= 2.0 * float(delta) + 1e-9),
+        "witness_valid": witness_valid,
     }
 
 
@@ -285,11 +433,12 @@ def _solve_saturation_branch_lp(
     mask2: Sequence[bool],
     monotone: bool = True,
     p_cap: Optional[float] = None,
-    eps_req: float = 0.0,
-) -> Tuple[bool, float, Optional[np.ndarray], Optional[np.ndarray]]:
+    p1_fixed: Optional[Sequence[float]] = None,
+) -> Tuple[str, float, Optional[np.ndarray], Optional[np.ndarray]]:
     """
     Solve collision LP for a fixed saturation active-set mask (mask1[k], mask2[k]) for k=1..K.
-    Variables: p1[1..K] (0..K-1), p2[1..K] (K..2K-1), with p1[0]=p2[0]=0.
+    Returns (branch_status, best_val, best_p1, best_p2) where branch_status is one of:
+        'OPTIMAL', 'INFEASIBLE', 'NUMERICAL_FAILURE'.
     """
     cap = float(H) if p_cap is None else min(float(H), float(p_cap))
     step_lim = float(V_max) * float(dt)
@@ -297,20 +446,17 @@ def _solve_saturation_branch_lp(
     b_ub = []
 
     for off in (0, K):
-        # p[1] <= step_lim
         r = np.zeros(2 * K, dtype=np.float64)
         r[off] = 1.0
         A_ub.append(r)
         b_ub.append(step_lim)
         for j in range(1, K):
-            # p[j] - p[j-1] <= step_lim
             r1 = np.zeros(2 * K, dtype=np.float64)
             r1[off + j] = 1.0
             r1[off + j - 1] = -1.0
             A_ub.append(r1)
             b_ub.append(step_lim)
             if monotone:
-                # p[j-1] - p[j] <= 0
                 r2 = np.zeros(2 * K, dtype=np.float64)
                 r2[off + j - 1] = 1.0
                 r2[off + j] = -1.0
@@ -352,29 +498,259 @@ def _solve_saturation_branch_lp(
         elif (not s1) and s2:
             A_ub.append(-u1_row)
             b_ub.append(-(float(S) - 2.0 * float(delta)))
-        # If both saturated: y1 = y2 = S, always within 2*delta
 
     A_mat = np.vstack(A_ub)
     b_vec = np.asarray(b_ub, dtype=np.float64)
-    bounds = [(0.0, cap)] * (2 * K)
+    if p1_fixed is not None:
+        p1f = np.asarray(p1_fixed, dtype=np.float64).reshape(-1)
+        bounds = [(float(v), float(v)) for v in p1f[1:]] + [(0.0, cap)] * K
+    else:
+        bounds = [(0.0, cap)] * (2 * K)
 
     best_val = -np.inf
     best_p1 = None
     best_p2 = None
-    any_feas = False
+    any_opt = False
+
     for k in range(K):
         c = np.zeros(2 * K, dtype=np.float64)
         c[k] = -1.0
         c[K + k] = 1.0
         res = _solve_lp_highs(c=c, A_ub=A_mat, b_ub=b_vec, bounds=bounds)
-        if res.success:
-            any_feas = True
+        st = _classify_highs_status(res)
+        if st == "NUMERICAL_FAILURE":
+            return "NUMERICAL_FAILURE", float("nan"), None, None
+        if st == "INFEASIBLE":
+            return "INFEASIBLE", -np.inf, None, None
+        any_opt = True
+        val = float(-res.fun)
+        if val > best_val:
+            best_val = val
+            best_p1 = np.concatenate([[0.0], res.x[:K]])
+            best_p2 = np.concatenate([[0.0], res.x[K:]])
+    return ("OPTIMAL" if any_opt else "INFEASIBLE"), best_val, best_p1, best_p2
+
+
+def certify_saturation_milp(
+    K: int,
+    dt: float,
+    G_inf: float,
+    G_tilde: Sequence[float],
+    alphas: Sequence[float],
+    S: float,
+    delta: float,
+    H: float = 10.0,
+    V_max: float = 5.0,
+    eps_req: float = 0.0,
+    p_cap: Optional[float] = None,
+    monotone: bool = True,
+    p1_fixed: Optional[Sequence[float]] = None,
+    target_steps: Optional[Sequence[int]] = None,
+    eta_num: float = DEFAULT_ETA_NUM,
+) -> Dict[str, object]:
+    """
+    Exact HiGHS MILP hard-saturation collision certifier (V2.0 general track).
+    Introduces binary saturation indicators z1[n], z2[n] in {0, 1} with exact Big-M
+    encoding of y = min(u, S):
+        y <= u,  y <= S,
+        y >= u - M_u * z,
+        y >= S - M_l * (1 - z)
+    Captures ALL possible saturation/desaturation patterns (including 0->1->0->0 under
+    viscoelastic relaxation) without any branch omission.
+    """
+    gt = np.asarray(G_tilde, dtype=np.float64)
+    al = np.asarray(alphas, dtype=np.float64)
+    validate_prony_positivity(G_inf, gt)
+    U_full, _ = build_exact_pwl_operator(K, G_inf, gt, al)
+    U = U_full[1:, 1:]  # p[0] = 0
+
+    cap = float(H) if p_cap is None else min(float(H), float(p_cap))
+    step_lim = float(V_max) * float(dt)
+
+    # Tight per-step Big-M bounds from interval arithmetic on U @ p for p in [0, cap]
+    u_max_vec = np.sum(np.maximum(U, 0.0), axis=1) * cap
+    u_min_vec = np.sum(np.minimum(U, 0.0), axis=1) * cap
+    M_u = np.maximum(1.0, u_max_vec - float(S)) + 1.0
+    M_l = np.maximum(1.0, float(S) - u_min_vec) + 1.0
+
+    # Variables: [p1(K), p2(K), y1(K), y2(K), z1(K), z2(K)] => 6*K variables
+    n_vars = 6 * K
+    off_p1, off_p2 = 0, K
+    off_y1, off_y2 = 2 * K, 3 * K
+    off_z1, off_z2 = 4 * K, 5 * K
+
+    A_rows = []
+    ub_vals = []
+
+    # Trajectory legality constraints for p1 and p2
+    for off in (off_p1, off_p2):
+        r0 = np.zeros(n_vars, dtype=np.float64)
+        r0[off] = 1.0
+        A_rows.append(r0)
+        ub_vals.append(step_lim)
+        for j in range(1, K):
+            r1 = np.zeros(n_vars, dtype=np.float64)
+            r1[off + j] = 1.0
+            r1[off + j - 1] = -1.0
+            A_rows.append(r1)
+            ub_vals.append(step_lim)
+            if monotone:
+                r2 = np.zeros(n_vars, dtype=np.float64)
+                r2[off + j - 1] = 1.0
+                r2[off + j] = -1.0
+                A_rows.append(r2)
+                ub_vals.append(0.0)
+            else:
+                r2 = np.zeros(n_vars, dtype=np.float64)
+                r2[off + j - 1] = 1.0
+                r2[off + j] = -1.0
+                A_rows.append(r2)
+                ub_vals.append(step_lim)
+
+    # Exact Big-M encoding of y_i[k] = min(u_i[k], S) and |y1[k] - y2[k]| <= 2*delta
+    for k in range(K):
+        for off_p, off_y, off_z in ((off_p1, off_y1, off_z1), (off_p2, off_y2, off_z2)):
+            # y <= u  <=>  y - U[k] p <= 0
+            r1 = np.zeros(n_vars, dtype=np.float64)
+            r1[off_y + k] = 1.0
+            r1[off_p : off_p + K] = -U[k, :]
+            A_rows.append(r1)
+            ub_vals.append(0.0)
+
+            # y <= S
+            r2 = np.zeros(n_vars, dtype=np.float64)
+            r2[off_y + k] = 1.0
+            A_rows.append(r2)
+            ub_vals.append(float(S))
+
+            # y >= u - M_u * z  <=>  U[k] p - y - M_u * z <= 0
+            r3 = np.zeros(n_vars, dtype=np.float64)
+            r3[off_p : off_p + K] = U[k, :]
+            r3[off_y + k] = -1.0
+            r3[off_z + k] = -float(M_u[k])
+            A_rows.append(r3)
+            ub_vals.append(0.0)
+
+            # y >= S - M_l * (1 - z)  <=>  -y + M_l * z <= M_l - S
+            r4 = np.zeros(n_vars, dtype=np.float64)
+            r4[off_y + k] = -1.0
+            r4[off_z + k] = float(M_l[k])
+            A_rows.append(r4)
+            ub_vals.append(float(M_l[k]) - float(S))
+
+        # |y1[k] - y2[k]| <= 2*delta
+        d1 = np.zeros(n_vars, dtype=np.float64)
+        d1[off_y1 + k] = 1.0
+        d1[off_y2 + k] = -1.0
+        A_rows.append(d1)
+        ub_vals.append(2.0 * float(delta))
+
+        d2 = np.zeros(n_vars, dtype=np.float64)
+        d2[off_y2 + k] = 1.0
+        d2[off_y1 + k] = -1.0
+        A_rows.append(d2)
+        ub_vals.append(2.0 * float(delta))
+
+    A_mat = np.vstack(A_rows)
+    ub_vec = np.asarray(ub_vals, dtype=np.float64)
+    lb_vec = np.full(len(ub_vec), -np.inf, dtype=np.float64)
+    constraint = LinearConstraint(A_mat, lb_vec, ub_vec)
+
+    var_lb = np.zeros(n_vars, dtype=np.float64)
+    var_ub = np.zeros(n_vars, dtype=np.float64)
+    if p1_fixed is not None:
+        p1f = np.asarray(p1_fixed, dtype=np.float64).reshape(-1)
+        if len(p1f) != K + 1:
+            raise ValueError(f"p1_fixed must have length {K+1}, got {len(p1f)}")
+        var_lb[off_p1 : off_p1 + K] = p1f[1:]
+        var_ub[off_p1 : off_p1 + K] = p1f[1:]
+    else:
+        var_lb[off_p1 : off_p1 + K] = 0.0
+        var_ub[off_p1 : off_p1 + K] = cap
+
+    var_lb[off_p2 : off_p2 + K] = 0.0
+    var_ub[off_p2 : off_p2 + K] = cap
+    var_lb[off_y1 : off_y2 + K] = -1e6
+    var_ub[off_y1 : off_y2 + K] = float(S)
+    var_lb[off_z1 : off_z2 + K] = 0.0
+    var_ub[off_z1 : off_z2 + K] = 1.0
+
+    integrality = np.zeros(n_vars, dtype=int)
+    integrality[off_z1 : off_z2 + K] = 1
+    var_bounds = Bounds(var_lb, var_ub)
+
+    steps = list(range(1, K + 1)) if target_steps is None else [int(s) for s in target_steps]
+    # Check both (p1[k] - p2[k]) and (p2[k] - p1[k]) when p1_fixed is provided
+    directions = [(1.0, -1.0), (-1.0, 1.0)] if p1_fixed is not None else [(1.0, -1.0)]
+
+    best_diam = -np.inf
+    best_p1 = None
+    best_p2 = None
+    best_z1 = None
+    best_z2 = None
+
+    for k1 in steps:
+        k = k1 - 1
+        for sgn1, sgn2 in directions:
+            c = np.zeros(n_vars, dtype=np.float64)
+            c[off_p1 + k] = -sgn1
+            c[off_p2 + k] = -sgn2
+            res = milp(
+                c=c,
+                integrality=integrality,
+                bounds=var_bounds,
+                constraints=constraint,
+                options={"mip_rel_gap": 0.0},
+            )
+            st = _classify_highs_status(res)
+            if st == "NUMERICAL_FAILURE":
+                return {
+                    "status": "UNRESOLVED",
+                    "J": float("nan"),
+                    "worst_diameter": float("nan"),
+                    "solver_track": "milp_exact",
+                    "message": f"MILP numerical failure at k={k1}: {getattr(res, 'message', '')}",
+                }
+            if st == "INFEASIBLE":
+                continue
             val = float(-res.fun)
-            if val > best_val:
-                best_val = val
-                best_p1 = np.concatenate([[0.0], res.x[:K]])
-                best_p2 = np.concatenate([[0.0], res.x[K:]])
-    return any_feas, best_val, best_p1, best_p2
+            if val > best_diam:
+                best_diam = val
+                best_p1 = np.concatenate([[0.0], res.x[off_p1 : off_p1 + K]])
+                best_p2 = np.concatenate([[0.0], res.x[off_p2 : off_p2 + K]])
+                best_z1 = np.round(res.x[off_z1 : off_z1 + K]).astype(int).tolist()
+                best_z2 = np.round(res.x[off_z2 : off_z2 + K]).astype(int).tolist()
+
+    if best_p1 is None:
+        return {"status": "UNRESOLVED", "J": float("nan"), "worst_diameter": float("nan"), "solver_track": "milp_exact"}
+
+    _, y1 = _eval_raw_pwl_forward(best_p1, G_inf, gt, al, S=S)
+    _, y2 = _eval_raw_pwl_forward(best_p2, G_inf, gt, al, S=S)
+    max_obs_diff = float(np.max(np.abs(y1[1:] - y2[1:])))
+    witness_valid = bool(max_obs_diff <= 2.0 * float(delta) + 1e-9)
+
+    J = float(best_diam - float(eps_req))
+    if best_diam + float(eta_num) <= float(eps_req):
+        status = "SEPARATED"
+    elif best_diam > float(eps_req) + float(eta_num) and witness_valid:
+        status = "COLLISION"
+    else:
+        status = "UNRESOLVED"
+
+    return {
+        "status": status,
+        "J": J,
+        "worst_diameter": best_diam,
+        "D_lower": best_diam if witness_valid else 0.0,
+        "D_upper": best_diam,
+        "solver_track": "milp_exact",
+        "witness_p1": best_p1,
+        "witness_p2": best_p2,
+        "witness_z1": best_z1,
+        "witness_z2": best_z2,
+        "witness_max_obs_diff": max_obs_diff,
+        "witness_valid": witness_valid,
+    }
 
 
 def certify_monotone_saturation_collision(
@@ -389,17 +765,39 @@ def certify_monotone_saturation_collision(
     V_max: float = 5.0,
     eps_req: float = 0.0,
     p_cap: Optional[float] = None,
+    solver_mode: str = "auto",
+    min_dp: float = 0.0,
+    p1_fixed: Optional[Sequence[float]] = None,
+    eta_num: float = DEFAULT_ETA_NUM,
 ) -> Dict[str, object]:
     """
-    Theorem T5.1 O(K^2) Monotone Hard-Saturation Branch Compression Certifier.
-    Enumerates saturation entry times (n_sat_1, n_sat_2) in {1, ..., K+1}^2
-    (where n_sat = K+1 denotes never saturating), replacing naive 2^K x 2^K enumeration.
+    V2.0 Dual-Track Monotone Hard-Saturation Collision Certifier:
+    - Checks `check_output_monotonicity_sufficient_cond()`.
+    - If `solver_mode == "auto"`: uses O(K^2) single-switch compression ONLY when
+      output monotonicity is mathematically guaranteed; otherwise automatically routes
+      to `certify_saturation_milp()` (HiGHS exact MILP) so no relaxation-desaturation
+      branch (e.g. 0->1->0->0) can ever be missed.
+    - `solver_mode="ok2"` forces O(K^2) single-switch enumeration (for T5.1 ablation).
+    - `solver_mode="milp"` forces exact HiGHS MILP.
     """
+    mono_info = check_output_monotonicity_sufficient_cond(
+        G_inf=G_inf, G_tilde=G_tilde, alphas=alphas, V_max=V_max, dt=dt, K=K, min_dp=min_dp,
+    )
+    use_ok2 = (solver_mode == "ok2") or (solver_mode == "auto" and mono_info["output_monotone_guaranteed"])
+    if not use_ok2:
+        res = certify_saturation_milp(
+            K=K, dt=dt, G_inf=G_inf, G_tilde=G_tilde, alphas=alphas,
+            S=S, delta=delta, H=H, V_max=V_max, eps_req=eps_req,
+            p_cap=p_cap, monotone=True, p1_fixed=p1_fixed, eta_num=eta_num,
+        )
+        res["monotonicity_check"] = mono_info
+        return res
+
     gt = np.asarray(G_tilde, dtype=np.float64)
     al = np.asarray(alphas, dtype=np.float64)
     validate_prony_positivity(G_inf, gt)
     U_full, _ = build_exact_pwl_operator(K, G_inf, gt, al)
-    U = U_full[1:, 1:]  # p[0] = 0
+    U = U_full[1:, 1:]
 
     best_diam = -np.inf
     best_pair = (None, None)
@@ -412,35 +810,55 @@ def certify_monotone_saturation_collision(
         for n2 in range(1, K + 2):
             mask2 = [(k + 1) >= n2 for k in range(K)]
             n_branches += 1
-            ok, val, p1, p2 = _solve_saturation_branch_lp(
+            st, val, p1, p2 = _solve_saturation_branch_lp(
                 U=U, K=K, S=S, delta=delta, H=H, V_max=V_max, dt=dt,
-                mask1=mask1, mask2=mask2, monotone=True, p_cap=p_cap, eps_req=eps_req,
+                mask1=mask1, mask2=mask2, monotone=True, p_cap=p_cap, p1_fixed=p1_fixed,
             )
-            if ok and val > best_diam:
+            if st == "NUMERICAL_FAILURE":
+                return {
+                    "status": "UNRESOLVED",
+                    "J": float("nan"),
+                    "worst_diameter": float("nan"),
+                    "solver_track": "ok2_single_switch",
+                    "monotonicity_check": mono_info,
+                    "message": f"Branch ({n1},{n2}) numerical failure -> escalated to UNRESOLVED.",
+                }
+            if st == "OPTIMAL" and val > best_diam:
                 best_diam = val
                 best_pair = (n1, n2)
                 best_p1 = p1
                 best_p2 = p2
 
     if best_p1 is None:
-        return {"status": "UNRESOLVED", "J": float("nan"), "worst_diameter": float("nan")}
+        return {"status": "UNRESOLVED", "J": float("nan"), "worst_diameter": float("nan"), "solver_track": "ok2_single_switch"}
 
-    J = float(best_diam - float(eps_req))
-    status = "COLLISION" if J > 1e-12 else "SEPARATED"
     _, y1 = _eval_raw_pwl_forward(best_p1, G_inf, gt, al, S=S)
     _, y2 = _eval_raw_pwl_forward(best_p2, G_inf, gt, al, S=S)
     max_obs_diff = float(np.max(np.abs(y1[1:] - y2[1:])))
+    witness_valid = bool(max_obs_diff <= 2.0 * float(delta) + 1e-9)
+
+    J = float(best_diam - float(eps_req))
+    if best_diam + float(eta_num) <= float(eps_req):
+        status = "SEPARATED"
+    elif best_diam > float(eps_req) + float(eta_num) and witness_valid:
+        status = "COLLISION"
+    else:
+        status = "UNRESOLVED"
 
     return {
         "status": status,
         "J": J,
         "worst_diameter": best_diam,
+        "D_lower": best_diam if witness_valid else 0.0,
+        "D_upper": best_diam,
+        "solver_track": "ok2_single_switch",
+        "monotonicity_check": mono_info,
         "n_branches_checked": n_branches,
         "best_n_sat_pair": best_pair,
         "witness_p1": best_p1,
         "witness_p2": best_p2,
         "witness_max_obs_diff": max_obs_diff,
-        "witness_valid": bool(max_obs_diff <= 2.0 * float(delta) + 1e-9),
+        "witness_valid": witness_valid,
     }
 
 
@@ -456,10 +874,11 @@ def certify_monotone_saturation_naive_2k(
     V_max: float = 5.0,
     eps_req: float = 0.0,
     p_cap: Optional[float] = None,
+    p1_fixed: Optional[Sequence[float]] = None,
+    eta_num: float = DEFAULT_ETA_NUM,
 ) -> Dict[str, object]:
     """
-    Naive 2^K x 2^K binary saturation-mask enumerator (for verifying lossless equivalence
-    of Theorem T5.1 O(K^2) compression on small K).
+    Naive 2^K x 2^K binary saturation-mask enumerator with strict HiGHS status gate.
     """
     gt = np.asarray(G_tilde, dtype=np.float64)
     al = np.asarray(alphas, dtype=np.float64)
@@ -476,18 +895,30 @@ def certify_monotone_saturation_naive_2k(
         for b2 in range(1 << K):
             mask2 = [bool((b2 >> k) & 1) for k in range(K)]
             n_branches += 1
-            ok, val, p1, p2 = _solve_saturation_branch_lp(
+            st, val, p1, p2 = _solve_saturation_branch_lp(
                 U=U, K=K, S=S, delta=delta, H=H, V_max=V_max, dt=dt,
-                mask1=mask1, mask2=mask2, monotone=True, p_cap=p_cap, eps_req=eps_req,
+                mask1=mask1, mask2=mask2, monotone=True, p_cap=p_cap, p1_fixed=p1_fixed,
             )
-            if ok and val > best_diam:
+            if st == "NUMERICAL_FAILURE":
+                return {
+                    "status": "UNRESOLVED",
+                    "J": float("nan"),
+                    "worst_diameter": float("nan"),
+                    "n_branches_checked": n_branches,
+                    "message": "Numerical failure in 2^K x 2^K enumerator -> UNRESOLVED.",
+                }
+            if st == "OPTIMAL" and val > best_diam:
                 best_diam = val
                 best_p1 = p1
                 best_p2 = p2
 
+    if best_p1 is None:
+        return {"status": "UNRESOLVED", "J": float("nan"), "worst_diameter": float("nan"), "n_branches_checked": n_branches}
+
     J = float(best_diam - float(eps_req))
+    status = "SEPARATED" if best_diam + float(eta_num) <= float(eps_req) else "COLLISION"
     return {
-        "status": "COLLISION" if J > 1e-12 else "SEPARATED",
+        "status": status,
         "J": J,
         "worst_diameter": best_diam,
         "n_branches_checked": n_branches,
@@ -551,13 +982,13 @@ def certify_fixed_ref_saturation_collision(
         b_ub=np.asarray(b_ub, dtype=np.float64),
         bounds=[(0.0, float(p_cap))] * K,
     )
-    if not res.success:
+    if _classify_highs_status(res) != "OPTIMAL":
         return {"status": "UNRESOLVED", "J": float("nan")}
 
     p2 = np.concatenate([[0.0], res.x])
     J = float(p2[K] - p1[K])
     return {
-        "status": "COLLISION" if J > 1e-12 else "SEPARATED",
+        "status": "COLLISION" if J > DEFAULT_ETA_NUM else "SEPARATED",
         "J": J,
         "witness_p1": p1,
         "witness_p2": p2,
@@ -578,13 +1009,21 @@ def certify_series_visco_hysteresis_collision(
     Y0: float = 0.0,
     eps_req: float = 0.0,
     target_step: int = 1,
+    eta_num: float = DEFAULT_ETA_NUM,
 ) -> Dict[str, object]:
     """
-    Theorem T4.2 Series Viscoelastic-Hysteresis Deadzone Collision Certifier for H[V[p]].
-    The hysteresis operator H is a play/backlash deadzone of half-width w_d and slope k_h.
-    At a reversal, two internal viscoelastic signals u1, u2 can differ by up to
-        delta_u_eff = (2 * delta) / k_h + 2 * w_d
-    while producing outputs y = k_h * Play_{w_d}(u) within 2 * delta.
+    V2.0 Theorem T4.2 Strict Two-Sided Series Viscoelastic-Hysteresis Certifier [D_lower, D_upper].
+
+    1. Solves the linear outer relaxation |u1 - u2| <= (2*delta)/k_h + 2*w_d to obtain a
+       provably sound upper bound D_upper.
+    2. If D_upper + eta_num <= eps_req -> returns SEPARATED.
+    3. Otherwise, NEVER emits COLLISION directly from the outer relaxation! Instead,
+       evaluates candidate trajectories through the TRUE nonlinear discrete play operator
+       y = k_h * Play_{w_d}(V[p]) (checking both the LP candidate and a deadzone-locked
+       lower-bound witness).
+       - Returns COLLISION ONLY if a legal witness passes the true nonlinear operator
+         within 2*delta AND achieves D_lower > eps_req + eta_num.
+       - Otherwise returns UNRESOLVED (zero false collisions!).
     """
     if k_h <= 0.0:
         raise ValueError(f"k_h must be positive, got {k_h}")
@@ -592,7 +1031,7 @@ def certify_series_visco_hysteresis_collision(
         raise ValueError(f"w_d must be non-negative, got {w_d}")
 
     delta_u_half = float(delta) / float(k_h) + float(w_d)
-    res = certify_linear_viscoelastic_collision(
+    lp_res = certify_linear_viscoelastic_collision(
         K=K,
         dt=dt,
         channels=[{"G_inf": G_inf, "G_tilde": G_tilde, "alphas": alphas, "Y0": Y0}],
@@ -602,9 +1041,81 @@ def certify_series_visco_hysteresis_collision(
         Y0=Y0,
         eps_req=eps_req,
         target_steps=[target_step],
+        eta_num=eta_num,
     )
-    res["effective_internal_tolerance"] = 2.0 * delta_u_half
-    return res
+    if lp_res["status"] == "UNRESOLVED" and not np.isfinite(lp_res["worst_diameter"]):
+        return {
+            "status": "UNRESOLVED",
+            "J": float("nan"),
+            "worst_diameter": float("nan"),
+            "D_lower": float("nan"),
+            "D_upper": float("nan"),
+            "nonlinear_witness_valid": False,
+        }
+
+    D_upper = float(lp_res["worst_diameter"])
+    gt = np.asarray(G_tilde, dtype=np.float64)
+    al = np.asarray(alphas, dtype=np.float64)
+
+    # Check true nonlinear play operator on candidate witnesses
+    def check_nl_pair(p1_cand: np.ndarray, p2_cand: np.ndarray) -> Tuple[bool, float, float]:
+        u1, _ = _eval_raw_pwl_forward(p1_cand, G_inf, gt, al)
+        u2, _ = _eval_raw_pwl_forward(p2_cand, G_inf, gt, al)
+        y1 = eval_play_operator(u1, w_d=w_d, k_h=k_h, q0=0.0)
+        y2 = eval_play_operator(u2, w_d=w_d, k_h=k_h, q0=0.0)
+        max_diff = float(np.max(np.abs(y1[1:] - y2[1:])))
+        ok = bool(max_diff <= 2.0 * float(delta) + 1e-10)
+        sep = float(abs(p1_cand[target_step] - p2_cand[target_step]))
+        return ok, sep, max_diff
+
+    D_lower = 0.0
+    nl_valid = False
+    nl_max_diff = float("inf")
+    best_p1 = lp_res["witness_p1"]
+    best_p2 = lp_res["witness_p2"]
+
+    # Candidate 1: LP outer-relaxation witness
+    ok1, sep1, diff1 = check_nl_pair(best_p1, best_p2)
+    nl_max_diff = diff1
+    if ok1 and sep1 > D_lower:
+        D_lower = sep1
+        nl_valid = True
+
+    # Candidate 2: Conservative deadzone-locked witness (|u1| <= w_d + 2*delta/k_h, p2 = 0)
+    # Only valid as a true lower bound when verified through eval_play_operator!
+    if not nl_valid:
+        g_inst = float(G_inf) + (float(np.sum(gt)) if len(gt) > 0 else 0.0)
+        if g_inst > 1e-12:
+            p1_dz = np.zeros(K + 1, dtype=np.float64)
+            p1_dz[target_step] = min(float(H), float(V_max) * float(dt), (float(w_d) + 2.0 * float(delta) / float(k_h)) / g_inst)
+            p2_dz = np.zeros(K + 1, dtype=np.float64)
+            ok2, sep2, diff2 = check_nl_pair(p1_dz, p2_dz)
+            if ok2 and sep2 > D_lower:
+                D_lower = sep2
+                nl_valid = True
+                nl_max_diff = diff2
+                best_p1, best_p2 = p1_dz, p2_dz
+
+    # Strict V2.0 tri-state decision
+    if D_upper + float(eta_num) <= float(eps_req):
+        status = "SEPARATED"
+    elif nl_valid and (D_lower > float(eps_req) + float(eta_num)):
+        status = "COLLISION"
+    else:
+        status = "UNRESOLVED"
+
+    return {
+        "status": status,
+        "J": float(D_upper - float(eps_req)),
+        "worst_diameter": D_upper,
+        "D_lower": D_lower,
+        "D_upper": D_upper,
+        "effective_internal_tolerance": 2.0 * delta_u_half,
+        "witness_p1": best_p1,
+        "witness_p2": best_p2,
+        "nonlinear_witness_valid": nl_valid,
+        "nonlinear_max_obs_diff": nl_max_diff,
+    }
 
 
 def eval_discrete_preisach(

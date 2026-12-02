@@ -1,0 +1,4 @@
+task,n_channels,continuous_budget_BG,log_uniform_taus,log_uniform_diameter,bilevel_minimax_taus,bilevel_minimax_diameter,improvement_vs_log_uniform_pct
+pure_transient,4,4.0,"[0.2, 0.928, 4.309, 20.0]",0.40497891,"[0.2, 0.928, 4.309, 20.0]",0.40497891,0.0
+unknown_init_hold,4,4.0,"[0.2, 0.928, 4.309, 20.0]",0.67303744,"[0.317, 0.928, 4.309, 20.0]",0.64646963,3.95
+mixed_transient_and_hold,4,4.0,"[0.2, 0.928, 4.309, 20.0]",0.67303744,"[0.317, 0.928, 4.309, 20.0]",0.64646963,3.95

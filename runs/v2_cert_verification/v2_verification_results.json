@@ -1,0 +1,86 @@
+{
+  "timestamp_local": "2026-12-02T13:57:54.784471",
+  "elapsed_sec": 22.385,
+  "overall_status": "PASS",
+  "suite1_original_14_benchmarks": {
+    "n_passed": 14,
+    "n_total": 14,
+    "max_abs_error": 3.3306690738754696e-16,
+    "all_passed": true
+  },
+  "suite2_adversarial_counterexamples": [
+    {
+      "test_id": "STD-V2-T5-RELAX",
+      "status": "PASS",
+      "sat_pattern": [
+        0,
+        1,
+        0,
+        0
+      ],
+      "auto_solver_track": "milp_exact",
+      "naive_ok2_status": "UNRESOLVED",
+      "milp_diameter": 0.4,
+      "bruteforce_diameter": 0.4,
+      "abs_error": 0.0,
+      "indep_fwd_diff": 0.20000000000000018,
+      "notes": "Auto-routed to HiGHS MILP on 0->1->0->0 relaxation desaturation (S=2.0); naive O(K^2) missed branch."
+    },
+    {
+      "test_id": "STD-V2-T5-RELAX-7/30",
+      "status": "PASS",
+      "sat_pattern": [
+        0,
+        1,
+        0,
+        0
+      ],
+      "auto_solver_track": "milp_exact",
+      "exact_rational": "7/30",
+      "milp_diameter": 0.2333333333333334,
+      "bruteforce_diameter": 0.2333333333333334,
+      "abs_error": 5.551115123125783e-17,
+      "notes": "62-T exact rational desaturation benchmark S=2.5 -> 7/30 = 0.233333333333333."
+    },
+    {
+      "test_id": "STD-V2-T4-FAKE",
+      "status": "PASS",
+      "D_upper": 0.4,
+      "D_lower": 0.2,
+      "eps_req": 0.3,
+      "cert_status": "UNRESOLVED",
+      "abs_error_D_upper": 0.0,
+      "fake_lp_witness_nl_diff": 0.2,
+      "notes": "Outer relaxation D_upper=0.4 rejected by true nonlinear play check; zero false COLLISION."
+    },
+    {
+      "test_id": "STD-V2-CAL-JOINT",
+      "status": "PASS",
+      "shared_diameter": -0.0,
+      "joint_diameter": 0.18181818181818188,
+      "exact_joint_rational": "2/11",
+      "abs_error_shared": 0.0,
+      "abs_error_joint": 5.551115123125783e-17,
+      "abs_error_Y0_B0_envelope": 7.632783294297951e-17,
+      "notes": "Mode A (shared)=0.0, Mode B (joint)=2/11=0.181818181818182; Y0/B0 envelope exact."
+    }
+  ],
+  "suite3_property_fuzzing_50": {
+    "n_total": 50,
+    "breakdown": {
+      "saturation_milp_vs_bruteforce": 20,
+      "play_hysteresis": 15,
+      "calibration_shared_joint": 15
+    },
+    "status_counts": {
+      "SEPARATED": 26,
+      "COLLISION": 21,
+      "UNRESOLVED": 3
+    },
+    "max_sat_milp_vs_bruteforce_err": 1.3322676295501878e-15,
+    "false_safe_count": 0,
+    "false_collision_count": 0,
+    "all_passed": true,
+    "failures": []
+  }
+}

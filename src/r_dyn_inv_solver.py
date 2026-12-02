@@ -713,21 +713,39 @@ def compute_calibration_envelope(
     V_max: float,
     dt: float,
     n_steps: int,
+    Y0: object = 0.0,
+    B0: float = 0.0,
 ) -> np.ndarray:
     """
     Theorem 2.1 & T5.2 augmented calibration-error envelope Delta_cal(rho, n) for n = 0..n_steps:
-        Delta_cal(rho, n) = rho * [ G_inf * H + sum_k |G_tilde_k| * min(2*H, V_max*dt*(1 - alpha_k^n)/(1 - alpha_k)) ]
+        Delta_cal(rho, n) = rho * [
+            |G_inf| * H
+            + sum_k |G_tilde_k| * min(2*H, V_max*dt*(1 - alpha_k^n)/(1 - alpha_k))
+            + sum_k Y0_k * alpha_k^n
+            + B0
+        ]
+    Includes the V2.0 amplification term rho * (sum_k Y0_k * alpha_k^n + B0) for unknown
+    initial Maxwell memory and baseline bias.
     """
     if rho < 0.0:
         raise ValueError(f"rho must be non-negative, got {rho}")
     gt = np.asarray(G_tilde, dtype=np.float64)
     al = np.asarray(alphas, dtype=np.float64)
+    M = len(gt)
+    if Y0 is None:
+        y0_vec = np.zeros(M, dtype=np.float64)
+    elif isinstance(Y0, (list, tuple, np.ndarray)):
+        y0_vec = np.array([0.0 if v is None else abs(float(v)) for v in Y0], dtype=np.float64)
+    else:
+        y0_vec = np.full(M, abs(float(Y0)), dtype=np.float64)
+    b0_abs = abs(float(B0))
+
     out = np.zeros(n_steps + 1, dtype=np.float64)
     if rho == 0.0:
         return out
     for n in range(n_steps + 1):
-        acc = abs(float(G_inf)) * float(H)
-        for g_k, a_k in zip(gt, al):
+        acc = abs(float(G_inf)) * float(H) + b0_abs
+        for m, (g_k, a_k) in enumerate(zip(gt, al)):
             if n == 0:
                 geo = 0.0
             elif abs(1.0 - a_k) < 1e-14:
@@ -735,6 +753,7 @@ def compute_calibration_envelope(
             else:
                 geo = (1.0 - (a_k ** n)) / (1.0 - a_k)
             acc += abs(float(g_k)) * min(2.0 * float(H), float(V_max) * float(dt) * geo)
+            acc += float(y0_vec[m]) * float(a_k ** n)
         out[n] = float(rho) * acc
     return out
 
@@ -832,7 +851,10 @@ def solve_pwl_set_inversion_lp(
         U_p, U_s0 = build_exact_pwl_operator(K, G_inf, gt, al)
         d_ch = float(ch.get("delta", delta))
         rho_ch = float(ch.get("rho", rho))
-        d_cal = compute_calibration_envelope(rho_ch, G_inf, gt, al, H, V_max, dt, K)
+        d_cal = compute_calibration_envelope(
+            rho_ch, G_inf, gt, al, H, V_max, dt, K,
+            Y0=ch.get("Y0", 0.0), B0=float(ch.get("B0", 0.0)),
+        )
         if delta_rom is not None:
             d_rom = np.asarray(delta_rom, dtype=np.float64)
             if d_rom.ndim == 1:
@@ -988,4 +1010,385 @@ def solve_pwl_set_inversion_lp(
         "eval_steps": steps,
         "n_lp_solved": n_lp,
     }
+
+
+# =============================================================================
+# V2.0 WP3 & WP4 Extensions: Unified Exact PWL Boltzmann Identification,
+# Strict Online Causal Sliding-Window Inversion, and Monotone Hammerstein PWL
+# =============================================================================
+
+
+def _pwl_boltzmann_mode_vec(p: np.ndarray, dt: float, tau: float) -> np.ndarray:
+    """
+    O(N) exact piecewise-linear Boltzmann mode basis (unit G_tilde = 1):
+        s[0] = 0,   s[n] = alpha * s[n-1] + (p[n] - p[n-1]),   alpha = exp(-dt / tau).
+    Algebraically equivalent to the lower-triangular Toeplitz expansion:
+        s[n] = p[n] - (1 - alpha) * sum_{j=0}^{n-1} alpha^{n-1-j} p[j] - alpha^n p[0].
+    """
+    p_arr = np.asarray(p, dtype=np.float64).reshape(-1)
+    alpha = float(np.exp(-dt / float(tau)))
+    out = np.zeros(len(p_arr), dtype=np.float64)
+    s = 0.0
+    for n in range(1, len(p_arr)):
+        s = alpha * s + (p_arr[n] - p_arr[n - 1])
+        out[n] = s
+    return out
+
+
+def fit_pwl_prony_channel_lp(
+    p_list: Sequence[np.ndarray],
+    y_list: Sequence[np.ndarray],
+    dt: float,
+    taus: Sequence[float],
+    l1_reg: float = 1e-4,
+    include_bias: bool = True,
+    max_rows_per_traj: Optional[int] = 400,
+) -> Dict[str, object]:
+    """
+    Identify signed exact piecewise-linear Boltzmann Prony parameters
+    (G_inf, G_tilde_pos >= 0, G_tilde_neg >= 0, bias) minimizing minimax residual
+    r + l1_reg * sum(G_tilde_pos + G_tilde_neg) strictly on supplied train trajectories:
+        u[n] = G_inf * p[n] + sum_m (G_tilde_pos[m] - G_tilde_neg[m]) * s_m[n] + bias
+        s_m[n] = alpha_m * s_m[n-1] + (p[n] - p[n-1]),   s_m[0] = 0.
+    """
+    m_modes = len(taus)
+    alphas = np.array([float(np.exp(-dt / float(t))) for t in taus], dtype=np.float64)
+
+    def build_phi(p_arr: np.ndarray) -> np.ndarray:
+        pv = np.asarray(p_arr, dtype=np.float64).reshape(-1)
+        cols = [pv[:, None]]
+        pos_c, neg_c = [], []
+        for tau in taus:
+            sv = _pwl_boltzmann_mode_vec(pv, dt, float(tau))
+            pos_c.append(sv[:, None])
+            neg_c.append((-sv)[:, None])
+        if m_modes > 0:
+            cols.extend(pos_c)
+            cols.extend(neg_c)
+        if include_bias:
+            cols.append(np.ones((len(pv), 1), dtype=np.float64))
+        return np.hstack(cols)
+
+    Phi_blocks, y_blocks = [], []
+    for p_arr, y_arr in zip(p_list, y_list):
+        Phi_i = build_phi(p_arr)
+        y_i = np.asarray(y_arr, dtype=np.float64).reshape(-1)
+        if max_rows_per_traj is not None and len(y_i) > max_rows_per_traj:
+            idx = np.linspace(0, len(y_i) - 1, max_rows_per_traj, dtype=int)
+            Phi_i = Phi_i[idx]
+            y_i = y_i[idx]
+        Phi_blocks.append(Phi_i)
+        y_blocks.append(y_i)
+
+    Phi = np.vstack(Phi_blocks)
+    y = np.concatenate(y_blocks)
+    n_tot, n_theta = Phi.shape
+
+    c = np.zeros(n_theta + 1, dtype=np.float64)
+    c[-1] = 1.0
+    if m_modes > 0 and l1_reg > 0.0:
+        c[1 : 1 + 2 * m_modes] = float(l1_reg)
+
+    Phi_sp = sparse.csc_matrix(Phi)
+    minus_one = sparse.csc_matrix(-np.ones((n_tot, 1), dtype=np.float64))
+    A_ub = sparse.bmat([[Phi_sp, minus_one], [-Phi_sp, minus_one]], format="csc")
+    b_ub = np.concatenate([y, -y])
+
+    bounds: List[Tuple[Optional[float], Optional[float]]] = [(None, None)]
+    bounds.extend([(0.0, None)] * (2 * m_modes))
+    if include_bias:
+        bounds.append((None, None))
+    bounds.append((0.0, None))
+
+    res = _solve_lp_highs(c=c, A_ub=A_ub, b_ub=b_ub, bounds=bounds)
+    if not res.success:
+        raise RuntimeError(f"fit_pwl_prony_channel_lp failed: {res.message}")
+
+    theta = res.x[:n_theta]
+    G_inf = float(theta[0])
+    G_tilde = theta[1 : 1 + m_modes] - theta[1 + m_modes : 1 + 2 * m_modes]
+    G_tilde_pos = np.maximum(G_tilde, 0.0)
+    G_tilde_neg = np.maximum(-G_tilde, 0.0)
+    bias = float(theta[-1]) if include_bias else 0.0
+
+    # Full-sequence infinity residual on train
+    max_res = 0.0
+    theta_canon = np.concatenate([[G_inf], G_tilde_pos, G_tilde_neg, [bias] if include_bias else []])
+    for p_arr, y_arr in zip(p_list, y_list):
+        pred = build_phi(p_arr) @ theta_canon
+        max_res = max(max_res, float(np.max(np.abs(pred - np.asarray(y_arr, dtype=np.float64).reshape(-1)))))
+
+    return {
+        "G_inf": G_inf,
+        "G_tilde": G_tilde,
+        "G_tilde_pos": G_tilde_pos,
+        "G_tilde_neg": G_tilde_neg,
+        "alphas": alphas,
+        "bias": bias,
+        "r_inf_fit": max_res,
+        "g_static": G_inf,
+        "g_inst": G_inf + float(np.sum(G_tilde)),
+    }
+
+
+def fit_monotone_hammerstein_pwl(
+    p_list: Sequence[np.ndarray],
+    y_list: Sequence[np.ndarray],
+    n_segments: int = 5,
+    min_slope: float = 1e-3,
+) -> Dict[str, object]:
+    """
+    WP4: Fit a strictly monotone piecewise-linear inverse static map y_tilde = psi^{-1}(y)
+    with `n_segments` quantile intervals STRICTLY on train trajectories (zero leakage).
+    Linearizes static sensor compression/saturation while preserving bijective monotonicity.
+    """
+    p_all = np.concatenate([np.asarray(p, dtype=np.float64).reshape(-1) for p in p_list])
+    y_all = np.concatenate([np.asarray(y, dtype=np.float64).reshape(-1) for y in y_list])
+    sign = 1.0 if float(np.corrcoef(p_all, y_all)[0, 1]) >= 0.0 else -1.0
+
+    knots = np.quantile(y_all, np.linspace(0.0, 1.0, n_segments + 1))
+    # Deduplicate/pad strictly increasing knots
+    for i in range(1, len(knots)):
+        if knots[i] <= knots[i - 1] + 1e-12:
+            knots[i] = knots[i - 1] + 1e-6
+
+    M = len(knots) - 1
+    # Subsample if very large for fast LP fit
+    if len(y_all) > 2000:
+        idx = np.linspace(0, len(y_all) - 1, 2000, dtype=int)
+        y_fit, p_fit = y_all[idx], p_all[idx]
+    else:
+        y_fit, p_fit = y_all, p_all
+
+    # Build hat-function basis B (N x (M+1)) such that psi^{-1}(y) = B @ v
+    N = len(y_fit)
+    B = np.zeros((N, M + 1), dtype=np.float64)
+    for i, yv in enumerate(y_fit):
+        if yv <= knots[0]:
+            t = (yv - knots[0]) / (knots[1] - knots[0])
+            B[i, 0] = 1.0 - t
+            B[i, 1] = t
+        elif yv >= knots[M]:
+            t = (yv - knots[M - 1]) / (knots[M] - knots[M - 1])
+            B[i, M - 1] = 1.0 - t
+            B[i, M] = t
+        else:
+            j = int(np.searchsorted(knots, yv, side="right")) - 1
+            j = max(0, min(M - 1, j))
+            t = (yv - knots[j]) / (knots[j + 1] - knots[j])
+            B[i, j] = 1.0 - t
+            B[i, j + 1] = t
+
+    # Monotone L2 least-squares PWL regression (preserves full dynamic range without L-inf shrinkage!)
+    # Parameterize v[0] free and increments d[j] = sign * (v[j] - v[j-1]) >= min_slope * (knots[j] - knots[j-1])
+    from scipy.optimize import lsq_linear
+
+    # Build linear map T such that v = T @ u where u = [v0, d1, ..., dM]
+    T = np.zeros((M + 1, M + 1), dtype=np.float64)
+    T[:, 0] = 1.0
+    for j in range(1, M + 1):
+        T[j:, j] = sign
+    BT = B @ T
+
+    lb = np.array([-np.inf] + [float(min_slope) * float(knots[j] - knots[j - 1]) for j in range(1, M + 1)])
+    ub = np.full(M + 1, np.inf, dtype=np.float64)
+    lsq_res = lsq_linear(BT, p_fit, bounds=(lb, ub))
+    if not lsq_res.success:
+        raise RuntimeError(f"fit_monotone_hammerstein_pwl lsq_linear failed: {lsq_res.message}")
+
+    v = T @ lsq_res.x
+    slopes = np.diff(v) / np.diff(knots)
+    abs_slopes = np.abs(slopes)
+    slope_min = float(np.min(abs_slopes))
+    slope_max = float(np.max(abs_slopes))
+    rho_ham = float((slope_max - slope_min) / (slope_max + slope_min)) if (slope_max + slope_min) > 0 else 0.0
+    r_inf_static = float(np.max(np.abs(B @ v - p_fit)))
+
+    return {
+        "knots": knots.tolist(),
+        "values": v.tolist(),
+        "slopes": slopes.tolist(),
+        "sign": sign,
+        "n_segments": M,
+        "slope_min": slope_min,
+        "slope_max": slope_max,
+        "rho_ham": rho_ham,
+        "train_static_r_inf": r_inf_static,
+    }
+
+
+def apply_monotone_hammerstein_pwl(y: np.ndarray, ham_model: Dict[str, object]) -> np.ndarray:
+    """Apply fitted monotone PWL inverse static map y_tilde = psi^{-1}(y) with linear extrapolation."""
+    y_arr = np.asarray(y, dtype=np.float64)
+    knots = np.asarray(ham_model["knots"], dtype=np.float64)
+    vals = np.asarray(ham_model["values"], dtype=np.float64)
+    slopes = np.asarray(ham_model["slopes"], dtype=np.float64)
+    out = np.interp(y_arr, knots, vals)
+    lo_mask = y_arr < knots[0]
+    hi_mask = y_arr > knots[-1]
+    if np.any(lo_mask):
+        out[lo_mask] = vals[0] + slopes[0] * (y_arr[lo_mask] - knots[0])
+    if np.any(hi_mask):
+        out[hi_mask] = vals[-1] + slopes[-1] * (y_arr[hi_mask] - knots[-1])
+    return out
+
+
+def solve_online_causal_pwl_enclosure(
+    y_meas: np.ndarray,
+    dt: float,
+    channels: Sequence[Dict[str, object]],
+    delta_per_channel: Sequence[float],
+    p_bounds: Tuple[float, float],
+    v_max: float,
+    y0_per_channel: Sequence[Sequence[float]],
+    causal_window: int = 30,
+    eval_indices: Optional[Sequence[int]] = None,
+    rho_per_channel: Optional[Sequence[float]] = None,
+    eta_trans_per_channel: Optional[Sequence[float]] = None,
+    theta_abstain: float = 0.85,
+    full_scale: Optional[float] = None,
+    frame_subspace_abstain: Optional[Sequence[bool]] = None,
+) -> Dict[str, object]:
+    """
+    WP3-A: Strictly Online Causal Sliding-Window Certified Set Inversion using the
+    UNIFIED Exact Piecewise-Linear Boltzmann Integration Kernel:
+        s_{c,m}[n] = alpha_{c,m} * s_{c,m}[n-1] + G_tilde_{c,m} * (p[n] - p[n-1])
+        u_c[n]     = G_inf_c * p[n] + sum_m s_{c,m}[n] + bias_c
+
+    Strict Online Causality Guarantees:
+    - ZERO global trajectory-level pre-peeking!
+    - At each frame k, uses ONLY causal window [max(0, k - W + 1), k].
+    - Retains rate bounds |p[n] - p[n-1]| <= v_max * dt, bounded unknown window-entry
+      internal memory s_{c,m}[s] in [-Y0_{c,m}, Y0_{c,m}], and augmented calibration
+      envelope Delta_cal(rho, n) (including rho*(Y0*alpha^n + B0)).
+    - Checks online per-frame spatial subspace guard (if provided), causal window
+      polytope feasibility, and width threshold (p_ub - p_lb)/FS > theta_abstain.
+    """
+    Y = np.asarray(y_meas, dtype=np.float64)
+    if Y.ndim == 1:
+        Y = Y[None, :]
+    n_ch, n_steps = Y.shape
+    deltas = np.asarray(delta_per_channel, dtype=np.float64)
+    rhos = np.zeros(n_ch, dtype=np.float64) if rho_per_channel is None else np.asarray(rho_per_channel, dtype=np.float64)
+    etas = np.zeros(n_ch, dtype=np.float64) if eta_trans_per_channel is None else np.asarray(eta_trans_per_channel, dtype=np.float64)
+    # Strictly causal per-step |Delta y[n]| for Theorem T5.2 discrete transient truncation margin
+    dy_abs = np.zeros_like(Y)
+    if n_steps > 1:
+        dy_abs[:, 1:] = np.abs(np.diff(Y, axis=1))
+    p_lo_dom, p_hi_dom = float(p_bounds[0]), float(p_bounds[1])
+    fs_val = float(full_scale) if full_scale is not None else (p_hi_dom - p_lo_dom)
+    step_lim = float(v_max) * float(dt)
+
+    indices = list(range(n_steps)) if eval_indices is None else [int(i) for i in eval_indices]
+    p_lb = np.full(n_steps, np.nan, dtype=np.float64)
+    p_ub = np.full(n_steps, np.nan, dtype=np.float64)
+    p_mid = np.full(n_steps, np.nan, dtype=np.float64)
+    abstain_code = np.zeros(n_steps, dtype=np.int8)  # 0=valid, 1=subspace, 2=polytope_infeas, 3=width
+    n_lp_solved = 0
+
+    # Cache window operators by window length wlen
+    cache = {}
+    W_max = int(causal_window)
+
+    for k in indices:
+        # 1. Online causal per-frame spatial subspace guard (strictly current frame k only)
+        if frame_subspace_abstain is not None and bool(frame_subspace_abstain[k]):
+            abstain_code[k] = 1
+            continue
+
+        s = max(0, k - W_max + 1)
+        wlen = k - s + 1
+        K_w = wlen - 1
+
+        if wlen not in cache:
+            tot_m = sum(len(ch["G_tilde"]) for ch in channels)
+            n_vars = wlen + tot_m
+            obs_rows = []
+            bias_vec = []
+            rad_vec = []
+            m_off = wlen
+            for ci, ch in enumerate(channels):
+                gt = np.asarray(ch["G_tilde"], dtype=np.float64)
+                al = np.asarray(ch["alphas"], dtype=np.float64)
+                M_i = len(gt)
+                U_p, U_s0 = build_exact_pwl_operator(K_w, float(ch["G_inf"]), gt, al)
+                d_cal_w = compute_calibration_envelope(
+                    float(rhos[ci]), float(ch["G_inf"]), gt, al,
+                    H=max(abs(p_lo_dom), abs(p_hi_dom)), V_max=v_max, dt=dt, n_steps=K_w,
+                    Y0=y0_per_channel[ci], B0=0.0,
+                )
+                row_block = np.zeros((wlen, n_vars), dtype=np.float64)
+                row_block[:, :wlen] = U_p
+                if M_i > 0:
+                    row_block[:, m_off : m_off + M_i] = U_s0
+                obs_rows.append(row_block)
+                bias_vec.append(np.full(wlen, float(ch.get("bias", 0.0)), dtype=np.float64))
+                rad_vec.append(float(deltas[ci]) + d_cal_w)
+                m_off += M_i
+
+            C_obs = np.vstack(obs_rows)
+            b_stack = np.concatenate(bias_vec)
+            rad_stack = np.concatenate(rad_vec)
+
+            # Rate constraints |p[n] - p[n-1]| <= step_lim
+            rate_rows = []
+            rate_rhs = []
+            for j in range(1, wlen):
+                r1 = np.zeros(n_vars, dtype=np.float64); r1[j] = 1.0; r1[j - 1] = -1.0
+                r2 = np.zeros(n_vars, dtype=np.float64); r2[j - 1] = 1.0; r2[j] = -1.0
+                rate_rows.extend([r1, r2])
+                rate_rhs.extend([step_lim, step_lim])
+
+            A_ub_base = sparse.csc_matrix(
+                np.vstack([C_obs, -C_obs] + ([np.vstack(rate_rows)] if rate_rows else []))
+            )
+            rate_rhs_arr = np.asarray(rate_rhs, dtype=np.float64)
+
+            bounds_w: List[Tuple[float, float]] = [(p_lo_dom, p_hi_dom)] * wlen
+            for ci in range(n_ch):
+                for ym in y0_per_channel[ci]:
+                    bounds_w.append((-abs(float(ym)), abs(float(ym))))
+
+            cache[wlen] = (A_ub_base, b_stack, rad_stack, rate_rhs_arr, bounds_w, n_vars)
+
+        A_ub_w, b_stack, rad_stack, rate_rhs_arr, bounds_w, n_vars = cache[wlen]
+        y_win = Y[:, s : k + 1].reshape(-1) - b_stack
+        trans_margin = (etas[:, None] * dy_abs[:, s : k + 1]).reshape(-1)
+        tot_rad = rad_stack + trans_margin
+        b_ub_w = np.concatenate([y_win + tot_rad, -y_win + tot_rad, rate_rhs_arr])
+
+        target_idx = wlen - 1
+        c_min = np.zeros(n_vars, dtype=np.float64); c_min[target_idx] = 1.0
+        r_min = _solve_lp_highs(c=c_min, A_ub=A_ub_w, b_ub=b_ub_w, bounds=bounds_w)
+        n_lp_solved += 1
+        if not r_min.success:
+            # Causal window infeasible or numerical failure -> safe online ABSTAIN
+            abstain_code[k] = 2
+            continue
+
+        c_max = np.zeros(n_vars, dtype=np.float64); c_max[target_idx] = -1.0
+        r_max = _solve_lp_highs(c=c_max, A_ub=A_ub_w, b_ub=b_ub_w, bounds=bounds_w)
+        n_lp_solved += 1
+        if not r_max.success:
+            abstain_code[k] = 2
+            continue
+
+        lb_k = float(r_min.fun)
+        ub_k = float(-r_max.fun)
+        p_lb[k] = lb_k
+        p_ub[k] = ub_k
+        p_mid[k] = 0.5 * (lb_k + ub_k)
+        if fs_val > 0.0 and ((ub_k - lb_k) / fs_val) > float(theta_abstain):
+            abstain_code[k] = 3
+
+    return {
+        "p_lb": p_lb,
+        "p_ub": p_ub,
+        "p_mid": p_mid,
+        "abstain_code": abstain_code,
+        "eval_indices": indices,
+        "n_lp_solved": n_lp_solved,
+        "causal_window": W_max,
+    }
+
 

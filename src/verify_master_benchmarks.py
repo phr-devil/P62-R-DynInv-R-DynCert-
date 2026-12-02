@@ -407,7 +407,7 @@ def run_all_benchmarks() -> List[Dict[str, object]]:
     # -------------------------------------------------------------------------
     res11_ok2 = certify_monotone_saturation_collision(
         K=4, dt=1.0, G_inf=1.0, G_tilde=[1.0], alphas=[0.5],
-        S=3.0, delta=0.2, H=10.0, V_max=5.0,
+        S=3.0, delta=0.2, H=10.0, V_max=5.0, solver_mode="ok2",
     )
     res11_2k = certify_monotone_saturation_naive_2k(
         K=4, dt=1.0, G_inf=1.0, G_tilde=[1.0], alphas=[0.5],

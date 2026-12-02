@@ -1,0 +1,65 @@
+============================================================================================================
+P62 V2.0 PHASE 2 REPORT (WP3 & WP4): UNIFIED PWL KERNEL, STRICT ONLINE CAUSALITY & HAMMERSTEIN EMPA
+============================================================================================================
+Timestamp (Local): 2026-12-02T14:03:06.271760
+Environment      : Python 3.12.10 | OS: Windows-11-10.0.26300-SP0
+Runtime          : 41.36 s (online causal solver) + 0.244 s (independent test-only verifier)
+Strict Test-Only : {'remodel_opto_tactile': {'strict_test_only_verified': True, 'n_train_excluded': 3, 'n_val_excluded': 2, 'n_test_evaluated': 18, 'eval_stride': 15}, 'empa_piezoresistive_elastomer': {'strict_test_only_verified': True, 'n_train_excluded': 6, 'n_val_excluded': 2, 'n_test_evaluated': 7, 'eval_stride': 1}, 'soft_inductive_tactile': {'strict_test_only_verified': True, 'n_train_excluded': 2, 'n_val_excluded': 1, 'n_test_evaluated': 10, 'eval_stride': 1}}
+R-DynInv Global  : Non-Abstained Valid TEST Frames = 3897 | Violations = 2 | MaxViol = 1.56e-01
+
+1. TEST-ONLY THREE-WAY SHOWDOWN SUMMARY (train & val STRICTLY EXCLUDED; abstained frames NOT counted as useful)
+------------------------------------------------------------------------------------------------------------
+  Dataset                      | Method                | Split        | CondCov% | Abst%  | AccW(%FS) | Use85% | MaxViol  | CondTraj(W95)
+  ----------------------------------------------------------------------------------------------------------------------------------------
+  remodel_opto_tactile         | lstm                  | test_id      | 100.00%  |   0.0% |  11.19%   | 100.0% | 0.00e+00 | 3/3 [43.9,100.0]
+  remodel_opto_tactile         | lstm                  | test_ood_all |  99.39%  |   0.0% |  11.19%   |  99.4% | 1.09e+00 | 7/15 [24.8,69.9]
+  remodel_opto_tactile         | cnn1d                 | test_id      |  99.28%  |   0.0% |  11.10%   |  99.3% | 5.73e-01 | 2/3 [20.8,93.9]
+  remodel_opto_tactile         | cnn1d                 | test_ood_all |  99.62%  |   0.0% |  11.10%   |  99.6% | 2.88e+00 | 7/15 [24.8,69.9]
+  remodel_opto_tactile         | reg_direct_pwl_inv    | test_id      |  99.72%  |   0.0% |  12.12%   |  99.7% | 1.07e-01 | 2/3 [20.8,93.9]
+  remodel_opto_tactile         | reg_direct_pwl_inv    | test_ood_all |  63.63%  |   0.0% |  12.12%   |  63.6% | 5.24e+00 | 7/15 [24.8,69.9]
+  remodel_opto_tactile         | r_dyn_inv_linear      | test_id      | 100.00%  |   0.0% |  45.00%   | 100.0% | 0.00e+00 | 3/3 [43.9,100.0]
+  remodel_opto_tactile         | r_dyn_inv_linear      | test_ood_all | 100.00%  |  42.5% |  45.02%   |  57.5% | 0.00e+00 | 9/9 [70.1,100.0]
+  empa_piezoresistive_elastomer | lstm                  | test_id      |  98.05%  |   0.0% |  30.22%   |  98.0% | 5.49e-02 | 0/2 [0.0,65.8]
+  empa_piezoresistive_elastomer | lstm                  | test_ood_all |  47.33%  |   0.0% |  30.22%   |  47.3% | 2.78e-01 | 0/5 [0.0,43.4]
+  empa_piezoresistive_elastomer | cnn1d                 | test_id      |  98.05%  |   0.0% |  39.10%   |  98.0% | 4.20e-02 | 0/2 [0.0,65.8]
+  empa_piezoresistive_elastomer | cnn1d                 | test_ood_all |  47.67%  |   0.0% |  39.10%   |  47.7% | 2.39e-01 | 0/5 [0.0,43.4]
+  empa_piezoresistive_elastomer | reg_direct_pwl_inv    | test_id      | 100.00%  |   0.0% | 161.77%   |   0.0% | 0.00e+00 | 2/2 [34.2,100.0]
+  empa_piezoresistive_elastomer | reg_direct_pwl_inv    | test_ood_all |  12.82%  |   0.0% | 161.77%   |   0.0% | 3.98e+00 | 0/5 [0.0,43.4]
+  empa_piezoresistive_elastomer | r_dyn_inv_linear      | test_id      |    N/A   | 100.0% |    N/A    |   0.0% | 0.00e+00 | 0/0 N/A
+  empa_piezoresistive_elastomer | r_dyn_inv_linear      | test_ood_all |    N/A   | 100.0% |    N/A    |   0.0% | 0.00e+00 | 0/0 N/A
+  empa_piezoresistive_elastomer | r_dyn_inv_hammerstein | test_id      |    N/A   | 100.0% |    N/A    |   0.0% | 0.00e+00 | 0/0 N/A
+  empa_piezoresistive_elastomer | r_dyn_inv_hammerstein | test_ood_all |    N/A   | 100.0% |    N/A    |   0.0% | 0.00e+00 | 0/0 N/A
+  soft_inductive_tactile       | lstm                  | test_id      |  96.97%  |   0.0% |  10.91%   |  97.0% | 2.15e-01 | 0/2 [0.0,65.8]
+  soft_inductive_tactile       | lstm                  | test_ood_all |  46.97%  |   0.0% |  10.91%   |  47.0% | 5.86e+00 | 0/8 [0.0,32.4]
+  soft_inductive_tactile       | cnn1d                 | test_id      | 100.00%  |   0.0% |  16.26%   | 100.0% | 0.00e+00 | 2/2 [34.2,100.0]
+  soft_inductive_tactile       | cnn1d                 | test_ood_all |  61.30%  |   0.0% |  16.26%   |  61.3% | 7.80e+00 | 0/8 [0.0,32.4]
+  soft_inductive_tactile       | reg_direct_pwl_inv    | test_id      | 100.00%  |   0.0% | 213.28%   |   0.0% | 0.00e+00 | 2/2 [34.2,100.0]
+  soft_inductive_tactile       | reg_direct_pwl_inv    | test_ood_all | 100.00%  |   0.0% | 213.28%   |   0.0% | 0.00e+00 | 8/8 [67.6,100.0]
+  soft_inductive_tactile       | r_dyn_inv_linear      | test_id      | 100.00%  |   0.0% |  77.94%   | 100.0% | 0.00e+00 | 2/2 [34.2,100.0]
+  soft_inductive_tactile       | r_dyn_inv_linear      | test_ood_all |  99.88%  |   0.0% |  72.26%   |  99.9% | 1.56e-01 | 6/8 [40.9,92.9]
+
+2. EMPA WP4 ABLATION — LINEAR R-DynInv vs MONOTONE HAMMERSTEIN-R-DynInv (test_ood_all, 60s hold relaxation)
+------------------------------------------------------------------------------------------------------------
+  r_dyn_inv_linear       | test_id      | CondCov=None% | Abstain=100.0% | AcceptedWidth=None MPa (None% FS) | Useful@0.85FS=0.0% | MaxViol=0.00e+00
+  r_dyn_inv_linear       | test_ood_all | CondCov=None% | Abstain=100.0% | AcceptedWidth=None MPa (None% FS) | Useful@0.85FS=0.0% | MaxViol=0.00e+00
+  r_dyn_inv_hammerstein  | test_id      | CondCov=None% | Abstain=100.0% | AcceptedWidth=None MPa (None% FS) | Useful@0.85FS=0.0% | MaxViol=0.00e+00
+  r_dyn_inv_hammerstein  | test_ood_all | CondCov=None% | Abstain=100.0% | AcceptedWidth=None MPa (None% FS) | Useful@0.85FS=0.0% | MaxViol=0.00e+00
+
+3. RISK-COVERAGE-WIDTH CURVE HIGHLIGHTS (test_ood_all Useful Certification Rate % across theta_useful)
+------------------------------------------------------------------------------------------------------------
+  Dataset                      | Method                | @0.20  | @0.30  | @0.40  | @0.50  | @0.70  | @0.85 
+  ------------------------------------------------------------------------------------------------
+  remodel_opto_tactile         | lstm                  |  99.4% |  99.4% |  99.4% |  99.4% |  99.4% |  99.4%
+  remodel_opto_tactile         | cnn1d                 |  99.6% |  99.6% |  99.6% |  99.6% |  99.6% |  99.6%
+  remodel_opto_tactile         | reg_direct_pwl_inv    |  63.6% |  63.6% |  63.6% |  63.6% |  63.6% |  63.6%
+  remodel_opto_tactile         | r_dyn_inv_linear      |   0.0% |   0.4% |   0.4% |  57.5% |  57.5% |  57.5%
+  empa_piezoresistive_elastomer | lstm                  |   0.0% |   0.0% |  47.3% |  47.3% |  47.3% |  47.3%
+  empa_piezoresistive_elastomer | cnn1d                 |   0.0% |   0.0% |  47.7% |  47.7% |  47.7% |  47.7%
+  empa_piezoresistive_elastomer | reg_direct_pwl_inv    |   0.0% |   0.0% |   0.0% |   0.0% |   0.0% |   0.0%
+  empa_piezoresistive_elastomer | r_dyn_inv_linear      |   0.0% |   0.0% |   0.0% |   0.0% |   0.0% |   0.0%
+  empa_piezoresistive_elastomer | r_dyn_inv_hammerstein |   0.0% |   0.0% |   0.0% |   0.0% |   0.0% |   0.0%
+  soft_inductive_tactile       | lstm                  |  47.0% |  47.0% |  47.0% |  47.0% |  47.0% |  47.0%
+  soft_inductive_tactile       | cnn1d                 |  61.3% |  61.3% |  61.3% |  61.3% |  61.3% |  61.3%
+  soft_inductive_tactile       | reg_direct_pwl_inv    |   0.0% |   0.0% |   0.0% |   0.0% |   0.0% |   0.0%
+  soft_inductive_tactile       | r_dyn_inv_linear      |   0.0% |   0.0% |   0.7% |   1.7% |  39.2% |  99.9%
+============================================================================================================
