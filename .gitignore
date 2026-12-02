@@ -7,13 +7,14 @@ data/
 *.mat
 *.parquet
 
-# Internal handoff notes, docs & redundant binary / early-stage artifacts
+# Internal handoff notes, docs & legacy / binary artifacts
 HANDOFF.md
 KNOWLEDGE.md
 docs/
 *.npz
 runs/stage0_baseline/
 runs/stage1/
+runs/phase2_algo_and_showdown/
 
 # Model weights, caches, logs & OS metadata
 *.pt
