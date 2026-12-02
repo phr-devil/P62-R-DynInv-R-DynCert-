@@ -18,6 +18,7 @@ import csv
 import json
 import os
 import time
+from pathlib import Path
 from typing import Dict, List
 
 import numpy as np
@@ -27,7 +28,8 @@ from skfem.helpers import ddot, div, sym_grad, trace
 
 from verify_dyn_inv import summarize_verified_trajectories, verify_dyn_inv_trajectory
 
-RUN_DIR = os.path.join("runs", "stage1_prep")
+REPO_ROOT = Path(__file__).resolve().parents[1]
+RUN_DIR = str(REPO_ROOT / "runs" / "stage1_prep")
 
 
 @BilinearForm

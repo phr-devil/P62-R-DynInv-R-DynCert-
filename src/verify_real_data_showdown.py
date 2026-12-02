@@ -27,13 +27,15 @@ import json
 import math
 import os
 import time
+from pathlib import Path
 from typing import Dict, List, Tuple
 
 import numpy as np
 
-PROC_ROOT = os.path.join("data", "processed")
-STAGE0_PER_TRAJ = os.path.join("runs", "stage0_baseline", "per_trajectory_metrics.csv")
-OUT_DIR = os.path.join("runs", "phase2_algo_and_showdown")
+REPO_ROOT = Path(__file__).resolve().parents[1]
+PROC_ROOT = str(REPO_ROOT / "data" / "processed")
+STAGE0_PER_TRAJ = str(REPO_ROOT / "runs" / "stage0_baseline" / "per_trajectory_metrics.csv")
+OUT_DIR = str(REPO_ROOT / "runs" / "phase2_algo_and_showdown")
 ENCLOSURE_TOL = 1e-9
 
 

@@ -14,13 +14,15 @@ import hashlib
 import json
 import os
 import zipfile
+from pathlib import Path
 from typing import Dict, List, Tuple
 
 import numpy as np
 import pandas as pd
 
-RAW_ROOT = os.path.join("data", "raw")
-PROC_ROOT = os.path.join("data", "processed")
+REPO_ROOT = Path(__file__).resolve().parents[1]
+RAW_ROOT = str(REPO_ROOT / "data" / "raw")
+PROC_ROOT = str(REPO_ROOT / "data" / "processed")
 
 
 def sha256_file(path: str) -> str:

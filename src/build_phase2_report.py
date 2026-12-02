@@ -9,8 +9,10 @@ import hashlib
 import json
 import os
 import platform
+from pathlib import Path
 
-OUT_DIR = os.path.join("runs", "phase2_algo_and_showdown")
+REPO_ROOT = Path(__file__).resolve().parents[1]
+OUT_DIR = str(REPO_ROOT / "runs" / "phase2_algo_and_showdown")
 
 
 def sha256_file(path: str) -> str:

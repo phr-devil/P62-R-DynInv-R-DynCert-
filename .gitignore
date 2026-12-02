@@ -1,6 +1,5 @@
 # Raw & processed large datasets
-data/raw/
-data/processed/
+data/
 *.hdf5
 *.h5
 *.zip
@@ -8,9 +7,10 @@ data/processed/
 *.mat
 *.parquet
 
-# Internal workflow notes & redundant binary / early-stage artifacts
+# Internal handoff notes, docs & redundant binary / early-stage artifacts
 HANDOFF.md
 KNOWLEDGE.md
+docs/
 *.npz
 runs/stage0_baseline/
 runs/stage1/

@@ -20,6 +20,7 @@ import json
 import math
 import os
 import time
+from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
@@ -29,8 +30,9 @@ from r_dyn_inv_solver import (
     solve_r_dyn_inv_enclosure_lp,
 )
 
-PROC_ROOT = os.path.join("data", "processed")
-OUT_DIR = os.path.join("runs", "phase2_algo_and_showdown")
+REPO_ROOT = Path(__file__).resolve().parents[1]
+PROC_ROOT = str(REPO_ROOT / "data" / "processed")
+OUT_DIR = str(REPO_ROOT / "runs" / "phase2_algo_and_showdown")
 SOL_DIR = os.path.join(OUT_DIR, "solutions")
 
 DATASET_CONFIGS = [

@@ -6,7 +6,7 @@
   "n_passed": 14,
   "all_passed": true,
   "max_abs_error": 3.3306690738754696e-16,
-  "elapsed_sec": 1.3908,
+  "elapsed_sec": 1.4783,
   "checks": [
     {
       "benchmark_id": "STD-S0-A01-Bias",

@@ -24,6 +24,7 @@ Physical Isolation Notice:
 import json
 import os
 import time
+from pathlib import Path
 from typing import Dict, List, Tuple
 
 import numpy as np
@@ -35,7 +36,8 @@ from skfem.models.elasticity import lame_parameters
 
 from r_dyn_inv_solver import fit_prony_channel_lp, solve_r_dyn_inv_enclosure_lp
 
-RUN_DIR = os.path.join("runs", "stage1_prep")
+REPO_ROOT = Path(__file__).resolve().parents[1]
+RUN_DIR = str(REPO_ROOT / "runs" / "stage1_prep")
 FEM_DATA_DIR = os.path.join(RUN_DIR, "fem_3d_data")
 
 

@@ -20,6 +20,7 @@ import os
 import sys
 import time
 from fractions import Fraction
+from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
@@ -44,7 +45,8 @@ from visco_codesign import (
 )
 
 ASSERTION_TOL = 1e-12  # LOCKED — DO NOT RELAX
-OUT_DIR = os.path.join("runs", "phase2_algo_and_showdown")
+REPO_ROOT = Path(__file__).resolve().parents[1]
+OUT_DIR = str(REPO_ROOT / "runs" / "phase2_algo_and_showdown")
 
 
 # =============================================================================
