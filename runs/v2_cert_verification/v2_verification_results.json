@@ -1,6 +1,6 @@
 {
-  "timestamp_local": "2026-12-02T17:57:38.389197",
-  "elapsed_sec": 23.577,
+  "timestamp_local": "2026-12-06T18:37:18.687977",
+  "elapsed_sec": 24.631,
   "overall_status": "PASS",
   "suite1_original_14_benchmarks": {
     "n_passed": 14,
@@ -57,12 +57,12 @@
       "test_id": "STD-V2-CAL-JOINT",
       "status": "PASS",
       "shared_diameter": -0.0,
-      "joint_diameter": 0.18181818181818188,
-      "exact_joint_rational": "2/11",
+      "joint_diameter": 0.22222222222222232,
+      "exact_joint_rational": "2/9",
       "abs_error_shared": 0.0,
-      "abs_error_joint": 5.551115123125783e-17,
+      "abs_error_joint": 1.1102230246251565e-16,
       "abs_error_Y0_B0_envelope": 7.632783294297951e-17,
-      "notes": "Mode A (shared)=0.0, Mode B (joint)=2/11=0.181818181818182; Y0/B0 envelope exact."
+      "notes": "Mode A (shared)=0.0, Mode B (joint)=2/9=0.222222222222222 (p2=11/9, both 9/11 & 11/9 valid); Y0/B0 envelope exact."
     }
   ],
   "suite3_property_fuzzing_50": {

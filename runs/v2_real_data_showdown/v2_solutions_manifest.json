@@ -1,6 +1,6 @@
 {
   "stage": "P62 V2.0 Phase 2 (WP3 & WP4)",
-  "total_elapsed_sec": 41.364,
+  "total_elapsed_sec": 41.424,
   "datasets": [
     {
       "dataset": "remodel_opto_tactile",
@@ -106,7 +106,7 @@
       "ham_model": null,
       "ham_channels": null,
       "direct_eps_val_cal": 0.9398071915916111,
-      "elapsed_sec": 7.094,
+      "elapsed_sec": 7.005,
       "trajectories": [
         {
           "trajectory_id": "taxel05_blk0",
@@ -118,7 +118,7 @@
           "npz_path": "solutions/remodel_opto_tactile/taxel05_blk0_v2.npz",
           "lin_frame_abstain_pct": 0.0,
           "lin_mean_valid_width": 6.98447,
-          "lin_time_sec": 0.651,
+          "lin_time_sec": 0.639,
           "ham_info": null
         },
         {
@@ -131,7 +131,7 @@
           "npz_path": "solutions/remodel_opto_tactile/taxel05_blk1_v2.npz",
           "lin_frame_abstain_pct": 0.0,
           "lin_mean_valid_width": 6.98398,
-          "lin_time_sec": 0.634,
+          "lin_time_sec": 0.623,
           "ham_info": null
         },
         {
@@ -144,7 +144,7 @@
           "npz_path": "solutions/remodel_opto_tactile/taxel05_blk2_v2.npz",
           "lin_frame_abstain_pct": 0.0,
           "lin_mean_valid_width": 6.98411,
-          "lin_time_sec": 0.643,
+          "lin_time_sec": 0.624,
           "ham_info": null
         },
         {
@@ -157,7 +157,7 @@
           "npz_path": "solutions/remodel_opto_tactile/taxel05_blk5_v2.npz",
           "lin_frame_abstain_pct": 0.0,
           "lin_mean_valid_width": 6.97766,
-          "lin_time_sec": 0.491,
+          "lin_time_sec": 0.48,
           "ham_info": null
         },
         {
@@ -170,7 +170,7 @@
           "npz_path": "solutions/remodel_opto_tactile/taxel13_blk0_v2.npz",
           "lin_frame_abstain_pct": 0.0,
           "lin_mean_valid_width": 6.98447,
-          "lin_time_sec": 0.647,
+          "lin_time_sec": 0.641,
           "ham_info": null
         },
         {
@@ -183,7 +183,7 @@
           "npz_path": "solutions/remodel_opto_tactile/taxel13_blk1_v2.npz",
           "lin_frame_abstain_pct": 0.0,
           "lin_mean_valid_width": 6.98423,
-          "lin_time_sec": 0.646,
+          "lin_time_sec": 0.639,
           "ham_info": null
         },
         {
@@ -196,7 +196,7 @@
           "npz_path": "solutions/remodel_opto_tactile/taxel13_blk2_v2.npz",
           "lin_frame_abstain_pct": 0.0,
           "lin_mean_valid_width": 6.98423,
-          "lin_time_sec": 0.645,
+          "lin_time_sec": 0.627,
           "ham_info": null
         },
         {
@@ -209,7 +209,7 @@
           "npz_path": "solutions/remodel_opto_tactile/taxel13_blk5_v2.npz",
           "lin_frame_abstain_pct": 0.0,
           "lin_mean_valid_width": 6.97744,
-          "lin_time_sec": 0.486,
+          "lin_time_sec": 0.475,
           "ham_info": null
         },
         {
@@ -300,7 +300,7 @@
           "npz_path": "solutions/remodel_opto_tactile/whole_ep1_slow_0p32Ns_v2.npz",
           "lin_frame_abstain_pct": 0.0,
           "lin_mean_valid_width": 6.98808,
-          "lin_time_sec": 0.809,
+          "lin_time_sec": 0.799,
           "ham_info": null
         },
         {
@@ -326,7 +326,7 @@
           "npz_path": "solutions/remodel_opto_tactile/whole_ep4_fast_1p74Ns_v2.npz",
           "lin_frame_abstain_pct": 0.0,
           "lin_mean_valid_width": 6.95248,
-          "lin_time_sec": 0.265,
+          "lin_time_sec": 0.269,
           "ham_info": null
         },
         {
@@ -387,98 +387,98 @@
       "lin_channels": [
         {
           "channel_idx": 0,
-          "G_inf": -0.3846228315531401,
+          "G_inf": -0.39901091779863246,
           "G_tilde": [
             0.0,
-            -1.6021511129809365,
-            2.035833607119074
+            -1.6286147789894638,
+            2.0685857047499194
           ],
           "alphas": [
             0.7165313105737893,
             0.9355069850316178,
             0.9867551618071957
           ],
-          "bias": 0.15686419418693626,
-          "r_inf_train": 0.21231523607783775,
-          "r_inf_val": 0.2309076794623891,
-          "delta_cal": 0.2886345993279864,
+          "bias": 0.155711542707383,
+          "r_inf_train": 0.2107642173638464,
+          "r_inf_val": 0.22927593061945628,
+          "delta_cal": 0.28659491327432035,
           "y0_bound": [
             0.0,
-            0.9277269540729864,
-            1.6130647312339972
+            0.9430507622086726,
+            1.639015404892937
           ]
         }
       ],
       "ham_model": {
         "knots": [
           -0.025624984463535002,
-          0.09799861451288613,
-          0.20003464132322032,
-          0.4268839474525928,
-          0.6238978351457554,
+          0.09910288733848964,
+          0.20884815396049627,
+          0.4303871714873205,
+          0.6257215668463854,
           0.7693588809687006
         ],
         "values": [
-          -0.12389929099128813,
-          -0.1237756673923117,
-          0.03525836390306887,
-          0.13183728440411407,
-          0.21510993946048507,
-          0.5657968260926418
+          -0.12041623463797882,
+          -0.1202915067661768,
+          0.04251368590923132,
+          0.13202521791754535,
+          0.21791529919741992,
+          0.566944094033085
         ],
         "slopes": [
-          0.0010000000000000497,
-          1.5586066634189408,
-          0.42574042719780736,
-          0.4226740359850327,
-          2.410864603977973
+          0.0009999999999999987,
+          1.4834825927951378,
+          0.40404409574252925,
+          0.4397079230311226,
+          2.429931226216381
         ],
         "sign": 1.0,
         "n_segments": 5,
-        "slope_min": 0.0010000000000000497,
-        "slope_max": 2.410864603977973,
-        "rho_ham": 0.9991707660551504,
-        "train_static_r_inf": 0.6461116789088122
+        "slope_min": 0.0009999999999999987,
+        "slope_max": 2.429931226216381,
+        "rho_ham": 0.9991772700196407,
+        "train_static_r_inf": 0.6426286225555029
       },
       "ham_channels": [
         {
           "channel_idx": 0,
-          "G_inf": -0.5492032521207885,
+          "G_inf": -0.5628083758623974,
           "G_tilde": [
-            -0.05843909621325969,
-            -1.404309861130149,
-            2.0456735287831895
+            -0.09908618260074502,
+            -1.3581410454712175,
+            2.0401738448062137
           ],
           "alphas": [
             0.7165313105737893,
             0.9355069850316178,
             0.9867551618071957
           ],
-          "bias": -0.033948853865821735,
-          "r_inf_train": 0.20080725226479634,
-          "r_inf_val": 0.2118598337319903,
-          "delta_cal": 0.2648247921649879,
+          "bias": -0.03332942964175358,
+          "r_inf_train": 0.20096359848227985,
+          "r_inf_val": 0.21163964919164918,
+          "delta_cal": 0.2645495614895615,
           "y0_bound": [
-            0.03030352803493624,
-            0.8131668102248689,
-            1.6208612576981376
+            0.05138102925751942,
+            0.786432718554374,
+            1.6165036588132529
           ]
         }
       ],
-      "direct_eps_val_cal": 0.684924301912337,
-      "elapsed_sec": 25.552,
+      "direct_eps_val_cal": 0.6332136588176991,
+      "elapsed_sec": 25.653,
       "trajectories": [
         {
           "trajectory_id": "dyn_const_rate_cyc08",
           "split": "test_id",
           "domain": "id_constant_rate",
-          "n_steps": 77,
+          "n_steps": 76,
           "eval_stride": 1,
-          "n_eval_frames": 77,
+          "n_eval_frames": 76,
           "npz_path": "solutions/empa_piezoresistive_elastomer/dyn_const_rate_cyc08_v2.npz",
           "lin_frame_abstain_pct": 100.0,
           "lin_mean_valid_width": null,
-          "lin_time_sec": 0.284,
+          "lin_time_sec": 0.293,
           "ham_info": {
             "frame_abstain_pct": 100.0,
             "mean_valid_width": null,
@@ -495,11 +495,11 @@
           "npz_path": "solutions/empa_piezoresistive_elastomer/dyn_const_rate_cyc09_v2.npz",
           "lin_frame_abstain_pct": 100.0,
           "lin_mean_valid_width": null,
-          "lin_time_sec": 0.281,
+          "lin_time_sec": 0.29,
           "ham_info": {
             "frame_abstain_pct": 100.0,
             "mean_valid_width": null,
-            "time_sec": 0.274
+            "time_sec": 0.283
           }
         },
         {
@@ -512,11 +512,11 @@
           "npz_path": "solutions/empa_piezoresistive_elastomer/quasistatic_relax_preload_cyc00_v2.npz",
           "lin_frame_abstain_pct": 100.0,
           "lin_mean_valid_width": null,
-          "lin_time_sec": 2.486,
+          "lin_time_sec": 2.487,
           "ham_info": {
             "frame_abstain_pct": 100.0,
             "mean_valid_width": null,
-            "time_sec": 2.406
+            "time_sec": 2.389
           }
         },
         {
@@ -529,11 +529,11 @@
           "npz_path": "solutions/empa_piezoresistive_elastomer/quasistatic_relax_preload_cyc01_v2.npz",
           "lin_frame_abstain_pct": 100.0,
           "lin_mean_valid_width": null,
-          "lin_time_sec": 2.486,
+          "lin_time_sec": 2.441,
           "ham_info": {
             "frame_abstain_pct": 100.0,
             "mean_valid_width": null,
-            "time_sec": 2.407
+            "time_sec": 2.392
           }
         },
         {
@@ -546,11 +546,11 @@
           "npz_path": "solutions/empa_piezoresistive_elastomer/quasistatic_relax_preload_cyc02_v2.npz",
           "lin_frame_abstain_pct": 100.0,
           "lin_mean_valid_width": null,
-          "lin_time_sec": 2.467,
+          "lin_time_sec": 2.454,
           "ham_info": {
             "frame_abstain_pct": 100.0,
             "mean_valid_width": null,
-            "time_sec": 2.355
+            "time_sec": 2.391
           }
         },
         {
@@ -563,11 +563,11 @@
           "npz_path": "solutions/empa_piezoresistive_elastomer/quasistatic_relax_preload_cyc03_v2.npz",
           "lin_frame_abstain_pct": 100.0,
           "lin_mean_valid_width": null,
-          "lin_time_sec": 2.45,
+          "lin_time_sec": 2.449,
           "ham_info": {
             "frame_abstain_pct": 100.0,
             "mean_valid_width": null,
-            "time_sec": 2.378
+            "time_sec": 2.393
           }
         },
         {
@@ -580,11 +580,11 @@
           "npz_path": "solutions/empa_piezoresistive_elastomer/quasistatic_relax_preload_cyc04_v2.npz",
           "lin_frame_abstain_pct": 100.0,
           "lin_mean_valid_width": null,
-          "lin_time_sec": 2.494,
+          "lin_time_sec": 2.541,
           "ham_info": {
             "frame_abstain_pct": 100.0,
             "mean_valid_width": null,
-            "time_sec": 2.445
+            "time_sec": 2.496
           }
         }
       ]
@@ -655,7 +655,7 @@
       "ham_model": null,
       "ham_channels": null,
       "direct_eps_val_cal": 15.535130288833628,
-      "elapsed_sec": 8.717,
+      "elapsed_sec": 8.764,
       "trajectories": [
         {
           "trajectory_id": "shielded_slow_cyc03",
@@ -667,7 +667,7 @@
           "npz_path": "solutions/soft_inductive_tactile/shielded_slow_cyc03_v2.npz",
           "lin_frame_abstain_pct": 0.0,
           "lin_mean_valid_width": 11.33787,
-          "lin_time_sec": 1.189,
+          "lin_time_sec": 1.232,
           "ham_info": null
         },
         {
@@ -680,7 +680,7 @@
           "npz_path": "solutions/soft_inductive_tactile/shielded_slow_cyc04_v2.npz",
           "lin_frame_abstain_pct": 0.0,
           "lin_mean_valid_width": 11.37031,
-          "lin_time_sec": 1.215,
+          "lin_time_sec": 1.211,
           "ham_info": null
         },
         {
@@ -693,7 +693,7 @@
           "npz_path": "solutions/soft_inductive_tactile/fast_step_hold_pulse00_v2.npz",
           "lin_frame_abstain_pct": 0.0,
           "lin_mean_valid_width": 10.1717,
-          "lin_time_sec": 0.252,
+          "lin_time_sec": 0.245,
           "ham_info": null
         },
         {
@@ -706,7 +706,7 @@
           "npz_path": "solutions/soft_inductive_tactile/fast_step_hold_pulse01_v2.npz",
           "lin_frame_abstain_pct": 0.0,
           "lin_mean_valid_width": 10.01824,
-          "lin_time_sec": 0.241,
+          "lin_time_sec": 0.239,
           "ham_info": null
         },
         {
@@ -719,7 +719,7 @@
           "npz_path": "solutions/soft_inductive_tactile/fast_step_hold_pulse02_v2.npz",
           "lin_frame_abstain_pct": 0.0,
           "lin_mean_valid_width": 10.17288,
-          "lin_time_sec": 0.235,
+          "lin_time_sec": 0.242,
           "ham_info": null
         },
         {
@@ -732,7 +732,7 @@
           "npz_path": "solutions/soft_inductive_tactile/unshielded_shift_cyc00_v2.npz",
           "lin_frame_abstain_pct": 0.0,
           "lin_mean_valid_width": 10.45959,
-          "lin_time_sec": 1.121,
+          "lin_time_sec": 1.144,
           "ham_info": null
         },
         {
@@ -745,7 +745,7 @@
           "npz_path": "solutions/soft_inductive_tactile/unshielded_shift_cyc01_v2.npz",
           "lin_frame_abstain_pct": 0.0,
           "lin_mean_valid_width": 10.57677,
-          "lin_time_sec": 1.14,
+          "lin_time_sec": 1.114,
           "ham_info": null
         },
         {
@@ -758,7 +758,7 @@
           "npz_path": "solutions/soft_inductive_tactile/unshielded_shift_cyc02_v2.npz",
           "lin_frame_abstain_pct": 0.0,
           "lin_mean_valid_width": 10.60966,
-          "lin_time_sec": 1.084,
+          "lin_time_sec": 1.106,
           "ham_info": null
         },
         {
@@ -771,7 +771,7 @@
           "npz_path": "solutions/soft_inductive_tactile/unshielded_shift_cyc03_v2.npz",
           "lin_frame_abstain_pct": 0.0,
           "lin_mean_valid_width": 10.62515,
-          "lin_time_sec": 1.091,
+          "lin_time_sec": 1.089,
           "ham_info": null
         },
         {
@@ -784,7 +784,7 @@
           "npz_path": "solutions/soft_inductive_tactile/unshielded_shift_cyc04_v2.npz",
           "lin_frame_abstain_pct": 0.0,
           "lin_mean_valid_width": 10.64564,
-          "lin_time_sec": 1.105,
+          "lin_time_sec": 1.079,
           "ham_info": null
         }
       ]

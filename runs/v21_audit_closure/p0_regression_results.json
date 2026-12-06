@@ -1,0 +1,154 @@
+{
+  "n_passed": 12,
+  "n_total": 12,
+  "all_passed": true,
+  "tests": [
+    {
+      "id": "E01a-SAT-UNION-LB",
+      "passed": true,
+      "detail": {
+        "feasible": true,
+        "p_lb": 0.85,
+        "p_ub": 5.0,
+        "expected_lb": 0.85
+      }
+    },
+    {
+      "id": "E01b-SAT-INFEASIBLE",
+      "passed": true,
+      "detail": {
+        "feasible": false,
+        "abstained": true
+      }
+    },
+    {
+      "id": "E02a-FIXED-P1-BILATERAL",
+      "passed": true,
+      "detail": {
+        "worst_diameter": 0.2,
+        "expected": 0.2,
+        "status": "COLLISION",
+        "witness_p2": [
+          0.0,
+          0.2
+        ]
+      }
+    },
+    {
+      "id": "E02b-FIXED-P1-JOINT-2-9",
+      "passed": true,
+      "detail": {
+        "worst_diameter": 0.22222222222222232,
+        "expected": 0.2222222222222222,
+        "witness_p2_1": 1.2222222222222223,
+        "witness_g1": 1.1,
+        "witness_g2": 0.9,
+        "status": "COLLISION"
+      }
+    },
+    {
+      "id": "E03-JOINT-CONST-GAIN",
+      "passed": true,
+      "detail": {
+        "trap_status": "UNRESOLVED",
+        "trap_witness_valid": false,
+        "trap_D_upper": 0.4999999999999998,
+        "trap_D_lower": 0.0,
+        "visco_status": "COLLISION",
+        "visco_ok": true
+      }
+    },
+    {
+      "id": "E04-NEG-U-MULT-RHO",
+      "passed": true,
+      "detail": {
+        "u_true": [
+          0.0,
+          5.0,
+          -0.5499999999999996,
+          -0.42999999999999977
+        ],
+        "p_true": [
+          2.0,
+          0.1,
+          0.1
+        ],
+        "p_lb": [
+          1.9818181818181817,
+          0.025979797979798037,
+          0.02538505050505046
+        ],
+        "p_ub": [
+          2.4666666666666663,
+          0.1928484848484849,
+          0.192770909090909
+        ],
+        "all_feasible": true,
+        "covered": true
+      }
+    },
+    {
+      "id": "L01-WINDOW-REACHABLE-STATE",
+      "passed": true,
+      "detail": {
+        "step": 10,
+        "feasible": true,
+        "p_lb": 0.707648849382716,
+        "p_ub": 1.209500701234568,
+        "p_true": 1.0
+      }
+    },
+    {
+      "id": "L02-WINDOW-STRICT-CAUSAL",
+      "passed": true,
+      "detail": {
+        "lb_exact_equal": true,
+        "ub_exact_equal": true,
+        "all_finite_prefix": true,
+        "max_lb_diff": 0.0,
+        "max_ub_diff": 0.0
+      }
+    },
+    {
+      "id": "62T-E06-S0-REGIMES",
+      "passed": true,
+      "detail": {
+        "exact_bias_K": 0.33671875,
+        "err_bias": 0.0,
+        "exact_init_1": 0.25,
+        "err_init": 0.0
+      }
+    },
+    {
+      "id": "62T-E07-T11-IMPULSE",
+      "passed": true,
+      "detail": {
+        "Delta_P": "4/35",
+        "I_ramp_6": "909/4480",
+        "I_ramp_float": 0.20290178571428572,
+        "I_const_2delta_float": 0.435595703125
+      }
+    },
+    {
+      "id": "62T-E10-ALPHA-ENDPOINTS",
+      "passed": true,
+      "detail": {
+        "alpha_min": 0.006737946999085467,
+        "alpha_max": 0.951229424500714,
+        "N_min": 9
+      }
+    },
+    {
+      "id": "STD-V21-TRUE-HETERO",
+      "passed": true,
+      "detail": {
+        "diam_hetero_0p5_4p0": 1.13311478,
+        "best_homo_diam": 1.20024999,
+        "best_homo_tau": 20.0,
+        "diam_ch1_only_0p5": 1.57564234,
+        "diam_ch2_only_4p0": 1.2062435,
+        "reduction_vs_best_homo_pct": 5.59
+      }
+    }
+  ]
+}

@@ -1,6 +1,11 @@
-# Core scientific computing & exact LP (HiGHS)
+# Core scientific computing & exact LP / MILP (HiGHS)
 numpy>=1.24.0
-scipy>=1.9.0
+scipy>=1.11.0
 
 # 3D continuum viscoelastic FEM verification
 scikit-fem>=11.0.0
+
+# Dataset preparation & Stage 0 AI baseline training/export (full real-data reproduction)
+pandas>=1.5.0
+openpyxl>=3.1.0
+torch>=2.0.0

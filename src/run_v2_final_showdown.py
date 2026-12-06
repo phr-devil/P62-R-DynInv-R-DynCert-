@@ -145,13 +145,13 @@ def run_soft_inductive_zero_violation_audit() -> Dict[str, object]:
         res_v = np.abs(yf - t["y"])
         val_max_res = max(val_max_res, float(np.max(res_v)))
         dy_v = np.abs(np.diff(t["y"]))
-        # Theorem T5.2 transient truncation slope: ratio of peak val residual to peak val step |Delta y|
+        # E05 wording fix: Validation-Calibrated Empirical Transient Margin slope (NOT a deterministic T5.2 ROM bound)
         max_dy_v = float(np.max(dy_v))
         if max_dy_v > 1e-8:
             eta_candidates.append(float(np.max(res_v) / max_dy_v))
 
     delta_cal = 1.25 * max(float(fit_c["r_inf_fit"]), val_max_res)
-    # Conservative val-calibrated transient truncation coefficient (strictly from val peak slope)
+    # Validation-Calibrated Empirical Transient Margin coefficient (strictly from val peak slope)
     eta_trans_cal = 0.25 * max(eta_candidates) if eta_candidates else 0.0
     y0_bound = [1.25 * float(max_s_all[m]) for m in range(len(taus))]
 
@@ -200,27 +200,35 @@ def run_soft_inductive_zero_violation_audit() -> Dict[str, object]:
             continue
         rs = groups[sp]
         n_tr = len(rs)
-        n_cov_tr = sum(1 for r in rs if r["n_violation_frames"] == 0)
-        w_lo, w_hi = wilson_ci_95(n_cov_tr, n_tr)
+        # E18 fix: filter n_valid_frames > 0 before computing cond_traj_cov; report N/A if all fully abstained
+        valid_rs = [r for r in rs if r["n_valid_frames"] > 0]
+        n_valid_tr = len(valid_rs)
+        n_fully_abst_tr = n_tr - n_valid_tr
+        n_cov_tr = sum(1 for r in valid_rs if r["n_violation_frames"] == 0)
+        w_lo, w_hi = wilson_ci_95(n_cov_tr, n_valid_tr)
         tot_e = sum(r["n_eval_frames"] for r in rs)
         tot_v = sum(r["n_valid_frames"] for r in rs)
         tot_viol = sum(r["n_violation_frames"] for r in rs)
         tot_vc = tot_v - tot_viol
-        mv = max(r["max_valid_violation"] for r in rs)
-        avg_w = float(np.mean([r["mean_accepted_width_N"] for r in rs if r["mean_accepted_width_N"] is not None]))
+        mv = max((r["max_valid_violation"] for r in valid_rs), default=0.0)
+        valid_ws = [r["mean_accepted_width_N"] for r in valid_rs if r["mean_accepted_width_N"] is not None]
+        avg_w = float(np.mean(valid_ws)) if valid_ws else None
         summary_rows.append({
             "split": sp,
+            "n_total_trajs": n_tr,
+            "n_valid_trajs": n_valid_tr,
+            "n_fully_abstained_trajs": n_fully_abst_tr,
             "n_test_traj": n_tr,
-            "cond_traj_cov": f"{n_cov_tr}/{n_tr}",
-            "wilson95_ci": f"[{100*w_lo:.1f},{100*w_hi:.1f}]",
+            "cond_traj_cov": f"{n_cov_tr}/{n_valid_tr}" if n_valid_tr > 0 else "N/A",
+            "wilson95_ci": f"[{100*w_lo:.1f},{100*w_hi:.1f}]" if np.isfinite(w_lo) else "N/A",
             "n_eval_frames": tot_e,
             "n_valid_frames": tot_v,
             "abstain_rate_pct": round(100.0 * (tot_e - tot_v) / tot_e, 2),
             "cond_frame_cov_pct": round(100.0 * tot_vc / tot_v, 2) if tot_v > 0 else None,
             "n_violation_frames": tot_viol,
             "max_valid_violation": mv,
-            "mean_accepted_width_N": round(avg_w, 4),
-            "mean_accepted_width_pct_fs": round(100.0 * avg_w / fs_tr, 2),
+            "mean_accepted_width_N": round(avg_w, 4) if avg_w is not None else None,
+            "mean_accepted_width_pct_fs": round(100.0 * avg_w / fs_tr, 2) if avg_w is not None else None,
             "useful_cert_rate_85fs_pct": round(100.0 * tot_vc / tot_e, 2),
         })
 
@@ -292,45 +300,53 @@ def main():
         f"  V2 Adversarial   : {sum(x['status']=='PASS' for x in v2_gate['suite2_adversarial_counterexamples'])}/{len(v2_gate['suite2_adversarial_counterexamples'])} PASS (includes STD-V2-T5-RELAX-7/30 = 0.233333333333333, err < 1e-12)",
         f"  V2 50-Case Fuzz  : False Safe = {v2_gate['suite3_property_fuzzing_50']['false_safe_count']} | False Collision = {v2_gate['suite3_property_fuzzing_50']['false_collision_count']} | MILP vs 2^K BF err = {v2_gate['suite3_property_fuzzing_50']['max_sat_milp_vs_bruteforce_err']:.3e}",
         "",
-        "2. WP5 — CONTROLLED 6-GROUP CO-DESIGN ABLATION (CONTINUOUS BUDGET B_G = 4.0, PASSIVE G_inf,G_k >= 0)",
-        "-" * 106,
-        f"  {'Group':15s} | {'Description':52s} | {'Noise':13s} | {'Diam':8s} | {'vs GrpB':8s} | {'Red%':6s}",
-        "  " + "-" * 116,
+        "2. WP5 — FAIR CONTROLLED 6-GROUP CO-DESIGN ABLATION (B_G = 4.0, PASSIVE G_inf,G_k >= 0, FREE Group B tau0)",
+        "-" * 116,
+        f"  {'Group':17s} | {'Description':54s} | {'Noise':18s} | {'Diam':8s} | {'Ch1Only':8s} | {'Ch2Red%':7s} | {'RedVsB%'}",
+        "  " + "-" * 138,
     ]
     for r in ablation_rows:
         lines.append(
-            f"  {r['group']:15s} | {r['description']:52s} | {r['noise_propagation']:13s} | "
-            f"{r['worst_collision_diameter']:8.5f} | {r['compression_vs_GroupB']:7.3f}x | {r['reduction_vs_GroupB_pct']:5.1f}%"
+            f"  {r['group']:17s} | {r['description']:54s} | {r['noise_propagation']:18s} | "
+            f"{r['worst_collision_diameter']:8.5f} | {r['ch1_only_diameter']:8.5f} | "
+            f"{r['ch2_marginal_reduction_pct']:6.2f}% | {r['reduction_vs_GroupB_pct']:6.2f}%"
         )
 
     lines.extend([
         "",
-        "3. WP6 — BILEVEL MINIMAX OPTIMAL RELAXATION SPECTRUM vs LOG-UNIFORM SPECTRUM (N=4, B_G=4.0)",
-        "-" * 106,
-        f"  {'Task':25s} | {'Log-Uniform Taus':26s} | {'LogU Diam':9s} | {'Bilevel Minimax Taus':26s} | {'Bilevel D':9s} | {'Gain%'}",
-        "  " + "-" * 114,
+        "3. WP6 — NUMERICAL CANDIDATE SPECTRUM (MULTI-START CONTINUOUS POWELL/NELDER-MEAD) vs LOG-UNIFORM (N=4, B_G=4.0)",
+        "-" * 116,
+        f"  {'Task':25s} | {'Log-Uniform Taus':26s} | {'LogU Diam':9s} | {'Numerical Candidate Taus':28s} | {'Cand D':9s} | {'Gain%'}",
+        "  " + "-" * 118,
     ])
     for r in spec_rows:
         lines.append(
             f"  {r['task']:25s} | {str(r['log_uniform_taus']):26s} | {r['log_uniform_diameter']:9.5f} | "
-            f"{str(r['bilevel_minimax_taus']):26s} | {r['bilevel_minimax_diameter']:9.5f} | {r['improvement_vs_log_uniform_pct']:5.1f}%"
+            f"{str(r['numerical_candidate_taus']):28s} | {r['numerical_candidate_diameter']:9.5f} | {r['improvement_vs_log_uniform_pct']:5.1f}%"
         )
 
     lines.extend([
         "",
-        "4. WP3 FINE-TUNING — SOFT INDUCTIVE TACTILE ZERO-VIOLATION CLOSURE (THEOREM T5.2 TRANSIENT MARGIN)",
-        "-" * 106,
-        f"  Strictly val-calibrated parameters: delta_cal = {soft_audit['delta_cal']:.5f} | eta_trans = {soft_audit['eta_trans_cal']:.5f} | FS = {soft_audit['fs_train']:.3f} N",
+        "4. WP3 FINE-TUNING — SOFT INDUCTIVE TACTILE ZERO-VIOLATION CLOSURE (VALIDATION-CALIBRATED EMPIRICAL TRANSIENT MARGIN)",
+        "-" * 116,
+        f"  Strictly val-calibrated parameters: delta_cal = {soft_audit['delta_cal']:.5f} | eta_trans_empirical = {soft_audit['eta_trans_cal']:.5f} | FS = {soft_audit['fs_train']:.3f} N",
+        "  Note (E05): eta_trans * |dy| is a Validation-Calibrated Empirical Transient Margin (not a deterministic T5.2 ROM bound).",
         f"  {'Split':26s} | {'TrajCov(W95)':18s} | {'CondCov%':8s} | {'Viols':5s} | {'MaxViol':8s} | {'Abst%':6s} | {'AccW (N / %FS)':18s} | {'Use85%'}",
-        "  " + "-" * 110,
+        "  " + "-" * 114,
     ])
     for r in soft_audit["summary"]:
-        lines.append(
-            f"  {r['split']:26s} | {r['cond_traj_cov']:4s} {r['wilson95_ci']:13s} | {r['cond_frame_cov_pct']:6.2f}%  | "
-            f"{r['n_violation_frames']:5d} | {r['max_valid_violation']:8.2e} | {r['abstain_rate_pct']:5.1f}% | "
-            f"{r['mean_accepted_width_N']:6.3f} N ({r['mean_accepted_width_pct_fs']:5.1f}%) | {r['useful_cert_rate_85fs_pct']:5.1f}%"
+        cc_str = f"{r['cond_frame_cov_pct']:6.2f}%" if r["cond_frame_cov_pct"] is not None else "   N/A "
+        aw_str = (
+            f"{r['mean_accepted_width_N']:6.3f} N ({r['mean_accepted_width_pct_fs']:5.1f}%)"
+            if r["mean_accepted_width_N"] is not None
+            else "      N/A        "
         )
-    lines.append("  (Benchmark comparison on test_ood_all: RegDirectPWLInv width = 213.28% FS -> Use85% = 0.0%; LSTM = 47.0%; 1D-CNN = 61.3%.)")
+        lines.append(
+            f"  {r['split']:26s} | {r['cond_traj_cov']:4s} {r['wilson95_ci']:13s} | {cc_str:8s} | "
+            f"{r['n_violation_frames']:5d} | {r['max_valid_violation']:8.2e} | {r['abstain_rate_pct']:5.1f}% | "
+            f"{aw_str:18s} | {r['useful_cert_rate_85fs_pct']:5.1f}%"
+        )
+    lines.append("  (Benchmark comparison on test_ood_all: RegDirectPWLInv width = 213.28% FS -> Use85% = 0.0%; LSTM = 39.8% [MaxViol 5.99 N]; 1D-CNN = 52.0% [MaxViol 8.00 N].)")
     lines.append("=" * 106)
 
     report_text = "\n".join(lines) + "\n"

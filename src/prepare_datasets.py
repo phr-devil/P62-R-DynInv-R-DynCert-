@@ -35,12 +35,24 @@ def sha256_file(path: str) -> str:
 
 def verify_disjoint_splits(trajectories: List[Dict]) -> None:
     seen: Dict[str, str] = {}
+    seen_indices: Dict[str, Dict[int, str]] = {}
     for tr in trajectories:
         tid = tr["trajectory_id"]
         sp = tr["split"]
         if tid in seen:
             raise AssertionError(f"Duplicate trajectory_id detected: {tid} ({seen[tid]} vs {sp})")
         seen[tid] = sp
+        if "orig_sample_range" in tr and tr["orig_sample_range"] is not None:
+            sf = str(tr["source_file"])
+            s_idx, e_excl = int(tr["orig_sample_range"][0]), int(tr["orig_sample_range"][1])
+            bucket = seen_indices.setdefault(sf, {})
+            for idx in range(s_idx, e_excl):
+                if idx in bucket:
+                    raise AssertionError(
+                        f"Cross-trajectory/split sample index overlap in {sf} at idx={idx}: "
+                        f"{bucket[idx]} vs {tid} ({sp})"
+                    )
+                bucket[idx] = f"{tid} ({sp})"
 
 
 def save_dataset(
@@ -92,6 +104,7 @@ def save_dataset(
             "target_max": round(float(y.max()), 5),
             "p95_abs_dy_dt": round(p95_rate, 4),
             "med_abs_dy_dt": round(med_rate, 4),
+            "orig_sample_range": tr.get("orig_sample_range", None),
             "notes": tr.get("notes", ""),
         }
         traj_index.append(meta)
@@ -117,6 +130,7 @@ def save_dataset(
         "target_unit": target_unit,
         "audit_checks": {
             "trajectory_id_disjoint_across_splits": True,
+            "zero_sample_index_overlap_across_splits": True,
             "artificial_noise_or_clipping_applied": False,
             "all_finite_values": True,
             "total_trajectories": len(traj_index),
@@ -337,6 +351,9 @@ def build_empa_piezoresistive():
 
     for k in range(n_cyc):
         s, e = edges[k], edges[k + 1]
+        # E17 fix: half-open [s, e) for intermediate cycles, closed [s, e] only on final cycle
+        # so zero boundary samples are shared across adjacent cycles or train/val/test splits.
+        e_excl = e + 1 if k == n_cyc - 1 else e
         if k < 6:
             split, domain = "train", "id_constant_rate"
         elif k < 8:
@@ -348,10 +365,11 @@ def build_empa_piezoresistive():
             "split": split,
             "domain": domain,
             "source_file": "Figure_6.csv",
-            "t": tg[s:e + 1],
-            "X": rr[s:e + 1, None],
-            "y": sig[s:e + 1],
-            "notes": f"Constant-rate dynamic cycle {k+1}/10 (0-50% strain, 6.67%/s, 0s hold)",
+            "orig_sample_range": [int(s), int(e_excl)],
+            "t": tg[s:e_excl],
+            "X": rr[s:e_excl, None],
+            "y": sig[s:e_excl],
+            "notes": f"Constant-rate dynamic cycle {k+1}/10 (0-50% strain, 6.67%/s, 0s hold; half-open non-overlapping slice)",
         })
 
     # 2) Figure_7.csv: 5 independent quasi-static 60s hold / stress-relaxation cycles
@@ -365,14 +383,16 @@ def build_empa_piezoresistive():
     starts = [0] + [max(0, int(u - round(5.0 / dt))) for u in up_cross[1:]]
     ends = [starts[i + 1] - 1 for i in range(4)] + [len(tg7) - 1]
     for k, (s, e) in enumerate(zip(starts, ends)):
+        e_excl = e + 1
         trajectories.append({
             "trajectory_id": f"quasistatic_relax_preload_cyc{k:02d}",
             "split": "test_ood_hold_relaxation",
             "domain": "ood_hold_relaxation_preload",
             "source_file": "Figure_7.csv",
-            "t": tg7[s:e + 1],
-            "X": rr7[s:e + 1, None],
-            "y": sig7[s:e + 1],
+            "orig_sample_range": [int(s), int(e_excl)],
+            "t": tg7[s:e_excl],
+            "X": rr7[s:e_excl, None],
+            "y": sig7[s:e_excl],
             "notes": f"Separate quasi-static stress-relaxation cycle {k+1}/5 (60s peak/valley holds, 91% dwell, 8.89%/s ramp, shifted preload baseline)",
         })
 

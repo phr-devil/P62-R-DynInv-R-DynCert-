@@ -1,8 +1,8 @@
-group,description,continuous_budget_BG,passive_nonneg_verified,noise_propagation,worst_collision_diameter,compression_vs_GroupA,compression_vs_GroupB,reduction_vs_GroupB_pct,design_summary
-Group A,"Raw Homogeneous Baseline (50/50, tau0=2.0s)",4.0,True,1.0*delta,0.56327096,1.0,0.4817,-107.58,"[(1.0, [1.0], [2.0]), (1.0, [1.0], [2.0])]"
-Group B,Gain/Static-Optimized Homogeneous (same tau0=2.0s),4.0,True,1.0*delta,0.27134933,2.0758,1.0,0.0,"[(np.float64(2.85), [np.float64(0.95)], [2.0]), (np.float64(0.15), [np.float64(0.05)], [2.0])]"
-Group C,"Pure Timescale Heterogeneity (equal 50/50, tau1!=tau2)",4.0,True,1.0*delta,0.39657296,1.4203,0.6842,-46.15,"[(1.0, [1.0], [0.28]), (1.0, [1.0], [0.54])]"
-Group D,Positive Heterogeneous Joint Co-Design (tau1!=tau2),4.0,True,1.0*delta,0.14814588,3.8021,1.8316,45.4,"[(2.7, [0.9], [0.2]), (0.3, [0.1], [0.5])]"
-Group E (RMS),"Passive Differential Reverse-Creep (y1, y1-y2)",4.0,True,sqrt(2)*delta,0.1568603,3.5909,1.7299,42.19,"[(2.55, [0.85], [0.2]), (0.45, [0.15], [5.0])]"
-Group E (Linf),"Passive Differential Reverse-Creep (y1, y1-y2)",4.0,True,2.0*delta,0.1568603,3.5909,1.7299,42.19,"[(2.55, [0.85], [0.2]), (0.45, [0.15], [5.0])]"
-Group F,Ideal Purely Elastic Memoryless Limit (G_inf=4.0),4.0,True,1.0*delta,0.1,5.6327,2.7135,63.15,"[(4.0, [], [])]"
+group,description,continuous_budget_BG,passive_nonneg_verified,noise_propagation,worst_collision_diameter,ch1_only_diameter,ch2_marginal_reduction_pct,compression_vs_GroupA,compression_vs_GroupB,reduction_vs_GroupB_pct,design_summary
+Group A,"Raw Homogeneous Baseline (50/50, tau0=2.0s)",4.0,True,1.0*delta,0.56327096,0.56327096,-0.0,1.0,0.2492,-301.34,"[(1.0, [1.0], [2.0]), (1.0, [1.0], [2.0])]"
+Group B,"Fair Optimized Homogeneous (free tau0=0.28s in [0.2,20]s)",4.0,True,1.0*delta,0.14034683,0.14034683,0.0,4.0134,1.0,0.0,"[(2.85, [0.95], [0.28]), (0.15, [0.05], [0.28])]"
+Group C,"Pure Timescale Heterogeneity (equal 50/50, tau1!=tau2)",4.0,True,1.0*delta,0.39657296,0.39918211,0.65,1.4203,0.3539,-182.57,"[(1.0, [1.0], [0.28]), (1.0, [1.0], [0.54])]"
+Group D,Positive Heterogeneous Joint Co-Design (tau1!=tau2),4.0,True,1.0*delta,0.14034876,0.14034876,0.0,4.0134,1.0,-0.0,"[(2.85, [0.95], [0.2]), (0.15, [0.05], [0.5])]"
+Group E (Linf),Passive Differential Reverse-Creep (deterministic worst-case L_inf),4.0,True,2.0*delta (deterministic),0.14814588,0.14814588,0.0,3.8021,0.9474,-5.56,"[(2.7, [0.9], [0.2]), (0.3, [0.1], [2.0])]"
+Group E (RMS-ref),Passive Differential Reverse-Creep (stochastic RMS reference only),4.0,True,sqrt(2)*delta (stochastic ref),0.14814588,0.14814588,0.0,3.8021,0.9474,-5.56,"[(2.7, [0.9], [0.2]), (0.3, [0.1], [2.0])]"
+Group F,Ideal Purely Elastic Memoryless Limit (G_inf=4.0),4.0,True,1.0*delta,0.1,0.1,0.0,5.6327,1.4035,28.75,"[(4.0, [], [])]"

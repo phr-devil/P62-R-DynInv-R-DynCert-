@@ -291,7 +291,7 @@ def run_adversarial_counterexamples() -> List[Dict[str, object]]:
         "notes": "Outer relaxation D_upper=0.4 rejected by true nonlinear play check; zero false COLLISION.",
     })
 
-    # --- 3. STD-V2-CAL-JOINT: shared=0.0 vs joint=2/11 + Y0/B0 envelope check ---
+    # --- 3. STD-V2-CAL-JOINT: shared=0.0 vs joint=2/9 (both 9/11 and 11/9 checked!) + Y0/B0 envelope ---
     res_shared = certify_linear_viscoelastic_collision(
         K=1, dt=1.0, channels=[{"G_inf": 1.0, "G_tilde": [], "alphas": []}],
         delta=0.0, H=10.0, V_max=5.0, rho=0.1, calibration_mode="shared",
@@ -302,9 +302,11 @@ def run_adversarial_counterexamples() -> List[Dict[str, object]]:
         delta=0.0, H=10.0, V_max=5.0, rho=0.1, calibration_mode="joint",
         p1_fixed=[0.0, 1.0], target_steps=[1],
     )
-    exact_joint = float(Fraction(2, 11))
+    # E02: With p1_fixed=[0,1], both directions p2=9/11 (diff 2/11) and p2=11/9 (diff 2/9) are legal; max = 2/9!
+    exact_joint = float(Fraction(2, 9))
     err_shared = abs(float(res_shared["worst_diameter"]) - 0.0)
     err_joint = abs(float(res_joint["worst_diameter"]) - exact_joint)
+    err_p2_hi = abs(float(res_joint["witness_p2"][1]) - float(Fraction(11, 9)))
 
     # Also verify Delta_cal(rho, n) includes rho * (Y0 * alpha^n + B0)
     d_cal_0 = compute_calibration_envelope(0.1, 1.0, [1.0], [0.5], 10.0, 5.0, 1.0, 2, Y0=0.0, B0=0.0)
@@ -312,17 +314,17 @@ def run_adversarial_counterexamples() -> List[Dict[str, object]]:
     expected_inc = np.array([0.1 * (0.5 * (0.5 ** n) + 0.2) for n in range(3)])
     err_env = float(np.max(np.abs((d_cal_yb - d_cal_0) - expected_inc)))
 
-    passed_cal = bool(err_shared < TOL and err_joint < TOL and err_env < TOL)
+    passed_cal = bool(err_shared < TOL and err_joint < TOL and err_p2_hi < TOL and err_env < TOL and res_joint["witness_valid"])
     out.append({
         "test_id": "STD-V2-CAL-JOINT",
         "status": "PASS" if passed_cal else "FAIL",
         "shared_diameter": float(res_shared["worst_diameter"]),
         "joint_diameter": float(res_joint["worst_diameter"]),
-        "exact_joint_rational": "2/11",
+        "exact_joint_rational": "2/9",
         "abs_error_shared": float(err_shared),
         "abs_error_joint": float(err_joint),
         "abs_error_Y0_B0_envelope": float(err_env),
-        "notes": "Mode A (shared)=0.0, Mode B (joint)=2/11=0.181818181818182; Y0/B0 envelope exact.",
+        "notes": "Mode A (shared)=0.0, Mode B (joint)=2/9=0.222222222222222 (p2=11/9, both 9/11 & 11/9 valid); Y0/B0 envelope exact.",
     })
 
     return out
@@ -453,11 +455,17 @@ def run_property_fuzzing(n_sat: int = 20, n_play: int = 15, n_cal: int = 15, see
             if mode == "shared":
                 diff = float(np.max(np.abs((1.0 - rho) * (u1[1:] - u2[1:]))))
             else:
-                lo1 = np.minimum((1.0 - rho) * u1[1:], (1.0 + rho) * u1[1:])
-                hi1 = np.maximum((1.0 - rho) * u1[1:], (1.0 + rho) * u1[1:])
-                lo2 = np.minimum((1.0 - rho) * u2[1:], (1.0 + rho) * u2[1:])
-                hi2 = np.maximum((1.0 - rho) * u2[1:], (1.0 + rho) * u2[1:])
-                diff = float(np.max(np.maximum(0.0, np.maximum(lo1 - hi2, lo2 - hi1))))
+                g1 = cert.get("witness_g1", None)
+                g2 = cert.get("witness_g2", None)
+                if (
+                    g1 is None
+                    or g2 is None
+                    or not (1.0 - rho - 1e-9 <= float(g1) <= 1.0 + rho + 1e-9)
+                    or not (1.0 - rho - 1e-9 <= float(g2) <= 1.0 + rho + 1e-9)
+                ):
+                    diff = float("inf")
+                else:
+                    diff = float(np.max(np.abs(float(g1) * u1[1:] - float(g2) * u2[1:])))
             sep = float(abs(cert["witness_p1"][1] - cert["witness_p2"][1]))
             if diff > 2.0 * delta + 1e-8 or sep <= eps_req - 1e-8:
                 false_collision += 1

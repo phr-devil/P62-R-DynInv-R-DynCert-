@@ -87,9 +87,10 @@ def summarize_records(
     mean_acc_w = float(np.mean(all_valid_widths)) if len(all_valid_widths) > 0 else float("nan")
     mean_acc_w_pct_fs = (100.0 * mean_acc_w / fs_train) if np.isfinite(mean_acc_w) else float("nan")
 
-    # Trajectory-level conditional coverage on trajectories with >= 1 valid frame
+    # Trajectory-level conditional coverage on trajectories with >= 1 valid frame (E18 fix)
     valid_trajs = [r for r in recs if r["n_valid"] > 0]
     n_valid_traj = len(valid_trajs)
+    n_fully_abstained_traj = n_traj - n_valid_traj
     n_cov_valid_traj = sum(1 for r in valid_trajs if r["max_valid_viol"] <= ENCLOSURE_TOL)
     w_lo, w_hi = wilson_ci_95(n_cov_valid_traj, n_valid_traj)
 
@@ -133,10 +134,13 @@ def summarize_records(
         "method": method,
         "split": split,
         "unit": unit,
+        "n_total_trajs": n_traj,
+        "n_valid_trajs": n_valid_traj,
+        "n_fully_abstained_trajs": n_fully_abstained_traj,
         "n_test_traj": n_traj,
         "n_eval_frames": tot_eval,
         "n_valid_frames": tot_valid,
-        "cond_traj_cov": f"{n_cov_valid_traj}/{n_valid_traj}",
+        "cond_traj_cov": f"{n_cov_valid_traj}/{n_valid_traj}" if n_valid_traj > 0 else "N/A",
         "cond_traj_wilson95": f"[{100*w_lo:.1f},{100*w_hi:.1f}]" if np.isfinite(w_lo) else "N/A",
         "cond_frame_cov_pct": round(cond_cov, 2) if np.isfinite(cond_cov) else None,
         "abstain_rate_pct": round(abst_rate, 2),
@@ -199,40 +203,21 @@ def main():
             methods.append("r_dyn_inv_hammerstein")
         method_recs: Dict[str, List[Dict]] = {m: [] for m in methods}
 
-        # 1. Stage 0 frozen AI baselines (STRICTLY TEST-ONLY trajectories!)
+        # 1. Load Stage 0 frozen AI per-frame predictions (E16 fix: EXACT same (trajectory_id, eval_idx)!)
+        s0_pred_dir = REPO_ROOT / "runs" / "stage0_baseline" / "per_frame_preds"
+        s0_preds_by_model: Dict[str, Dict[str, np.ndarray]] = {}
         for mname in ("lstm", "cnn1d"):
-            for r in s0_rows:
-                if r["dataset"] != ds or r["model"] != mname:
-                    continue
-                if r["split"] in ("train", "val"):
-                    continue  # Strictly exclude train & val!
-                n_s = int(r["n_samples"])
-                inb = float(r["inband_frac_val_cal"])
-                eps = float(r["eps_val_cal"])
-                max_viol = max(0.0, float(r["max_abs_err"]) - eps)
-                n_cov = int(round(inb * n_s))
-                w_vec = np.full(n_s, 2.0 * eps, dtype=np.float64)
-                # Construct exact-count violation vector for RCW curve
-                v_vec = np.zeros(n_s, dtype=np.float64)
-                if n_s - n_cov > 0:
-                    v_vec[: n_s - n_cov] = max(max_viol, 1e-3)
-                method_recs[mname].append({
-                    "split": str(r["split"]),
-                    "n_eval": n_s,
-                    "n_valid": n_s,
-                    "n_abstain": 0,
-                    "n_valid_cov": n_cov,
-                    "n_abst_sub": 0,
-                    "n_abst_poly": 0,
-                    "n_abst_wid": 0,
-                    "max_valid_viol": max_viol,
-                    "valid_widths": w_vec,
-                    "feas_mask": np.ones(n_s, dtype=bool),
-                    "all_widths": w_vec,
-                    "all_viols": v_vec,
-                })
+            p_path = s0_pred_dir / f"{ds}_{mname}.npz"
+            if p_path.exists():
+                s0_preds_by_model[mname] = dict(np.load(p_path))
+            else:
+                raise FileNotFoundError(
+                    f"Missing per-frame Stage 0 predictions {p_path}. "
+                    "Run src/export_stage0_per_frame_preds.py to enable exact E16 frame alignment."
+                )
 
-        # 2. Direct PWL Inverse, Linear R-DynInv, and Hammerstein-R-DynInv (matched eval_indices!)
+        # 2. Evaluate ALL methods (LSTM, 1D-CNN, Direct PWL Inverse, Linear R-DynInv, Hammerstein-R-DynInv)
+        #    on the EXACT SAME (trajectory_id, eval_indices) set!
         for trec in ds_entry["trajectories"]:
             tid = trec["trajectory_id"]
             sp = trec["split"]
@@ -243,6 +228,31 @@ def main():
             eval_idx = npz["eval_indices"].astype(int)
             pt_e = p_true[eval_idx]
             n_e = len(eval_idx)
+
+            # Baselines 1a/1b: Stage 0 LSTM & 1D-CNN on exact matched eval_idx
+            for mname in ("lstm", "cnn1d"):
+                p_all = s0_preds_by_model[mname][f"pred__{tid}"]
+                eps = float(s0_preds_by_model[mname]["eps_val_cal"][0])
+                assert len(p_all) == len(p_true), f"Length mismatch for {ds}/{mname}/{tid}: {len(p_all)} vs {len(p_true)}"
+                p_e = p_all[eval_idx]
+                v_e = np.maximum(0.0, np.abs(p_e - pt_e) - eps)
+                n_cov = int(np.sum(v_e <= ENCLOSURE_TOL))
+                w_vec = np.full(n_e, 2.0 * eps, dtype=np.float64)
+                method_recs[mname].append({
+                    "split": sp,
+                    "n_eval": n_e,
+                    "n_valid": n_e,
+                    "n_abstain": 0,
+                    "n_valid_cov": n_cov,
+                    "n_abst_sub": 0,
+                    "n_abst_poly": 0,
+                    "n_abst_wid": 0,
+                    "max_valid_viol": float(np.max(v_e)) if n_e > 0 else 0.0,
+                    "valid_widths": w_vec,
+                    "feas_mask": np.ones(n_e, dtype=bool),
+                    "all_widths": w_vec,
+                    "all_viols": v_e,
+                })
 
             # Baseline 2: Reg Direct PWL Inverse (evaluated on exact same eval_idx!)
             d_phat_e = npz["direct_p_hat"][eval_idx]
@@ -320,6 +330,15 @@ def main():
                 if sp in ("test_id", "test_ood_all"):
                     all_rcw.extend(rcw_rows)
 
+        # E16 strict assertion: verify all methods evaluated on IDENTICAL frame count per (dataset, split)
+        frame_counts_by_split: Dict[str, Dict[str, int]] = {}
+        for row in all_summary:
+            if row["dataset"] == ds:
+                frame_counts_by_split.setdefault(row["split"], {})[row["method"]] = row["n_eval_frames"]
+        for sp, cmap in frame_counts_by_split.items():
+            vals = set(cmap.values())
+            assert len(vals) == 1, f"E16 frame-count mismatch on {ds}/{sp}: {cmap}"
+
     # Save CSVs
     sum_csv = OUT_DIR / "v2_showdown_summary.csv"
     with open(sum_csv, "w", newline="", encoding="utf-8") as f:
@@ -366,6 +385,8 @@ def main():
         "",
         "2. EMPA WP4 ABLATION — LINEAR R-DynInv vs MONOTONE HAMMERSTEIN-R-DynInv (test_ood_all, 60s hold relaxation)",
         "-" * 108,
+        "  Note (E20): EMPA's 100% abstention under theta_useful = 0.85 FS reflects that the current model and",
+        "  calibrated error tube cannot meet the 85% FS precision requirement (not a proof of rate-independent hysteresis).",
     ])
     for r in all_summary:
         if r["dataset"] == "empa_piezoresistive_elastomer" and r["split"] in ("test_id", "test_ood_all") and "r_dyn_inv" in r["method"]:

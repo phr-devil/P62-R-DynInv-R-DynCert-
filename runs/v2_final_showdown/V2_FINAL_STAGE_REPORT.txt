@@ -1,9 +1,9 @@
 ==========================================================================================================
 P62 V2.0 FINAL STAGE REPORT (WP5, WP6 & WP3 ZERO-VIOLATION CLOSURE)
 ==========================================================================================================
-Timestamp (Local): 2026-12-02T16:22:45.930934
+Timestamp (Local): 2026-12-06T18:06:02.549927
 Environment      : Python 3.12.10 | OS: Windows-11-10.0.26300-SP0
-Runtimes         : WP5=4.04s | WP6=0.74s | WP3_SoftInductive=13.26s | Total=18.04s
+Runtimes         : WP5=4.46s | WP6=4.23s | WP3_SoftInductive=8.72s | Total=17.42s
 
 1. V1 + V2 CERTIFICATE GATE CONFIRMATION (INCLUDING 62-T STD-V2-T5-RELAX-7/30)
 ----------------------------------------------------------------------------------------------------------
@@ -11,34 +11,35 @@ Runtimes         : WP5=4.04s | WP6=0.74s | WP3_SoftInductive=13.26s | Total=18.0
   V2 Adversarial   : 4/4 PASS (includes STD-V2-T5-RELAX-7/30 = 0.233333333333333, err < 1e-12)
   V2 50-Case Fuzz  : False Safe = 0 | False Collision = 0 | MILP vs 2^K BF err = 1.332e-15
 
-2. WP5 — CONTROLLED 6-GROUP CO-DESIGN ABLATION (CONTINUOUS BUDGET B_G = 4.0, PASSIVE G_inf,G_k >= 0)
-----------------------------------------------------------------------------------------------------------
-  Group           | Description                                          | Noise         | Diam     | vs GrpB  | Red%  
-  --------------------------------------------------------------------------------------------------------------------
-  Group A         | Raw Homogeneous Baseline (50/50, tau0=2.0s)          | 1.0*delta     |  0.56327 |   0.482x | -107.6%
-  Group B         | Gain/Static-Optimized Homogeneous (same tau0=2.0s)   | 1.0*delta     |  0.27135 |   1.000x |   0.0%
-  Group C         | Pure Timescale Heterogeneity (equal 50/50, tau1!=tau2) | 1.0*delta     |  0.39657 |   0.684x | -46.1%
-  Group D         | Positive Heterogeneous Joint Co-Design (tau1!=tau2)  | 1.0*delta     |  0.14815 |   1.832x |  45.4%
-  Group E (RMS)   | Passive Differential Reverse-Creep (y1, y1-y2)       | sqrt(2)*delta |  0.15686 |   1.730x |  42.2%
-  Group E (Linf)  | Passive Differential Reverse-Creep (y1, y1-y2)       | 2.0*delta     |  0.15686 |   1.730x |  42.2%
-  Group F         | Ideal Purely Elastic Memoryless Limit (G_inf=4.0)    | 1.0*delta     |  0.10000 |   2.713x |  63.1%
+2. WP5 — FAIR CONTROLLED 6-GROUP CO-DESIGN ABLATION (B_G = 4.0, PASSIVE G_inf,G_k >= 0, FREE Group B tau0)
+--------------------------------------------------------------------------------------------------------------------
+  Group             | Description                                            | Noise              | Diam     | Ch1Only  | Ch2Red% | RedVsB%
+  ------------------------------------------------------------------------------------------------------------------------------------------
+  Group A           | Raw Homogeneous Baseline (50/50, tau0=2.0s)            | 1.0*delta          |  0.56327 |  0.56327 |  -0.00% | -301.34%
+  Group B           | Fair Optimized Homogeneous (free tau0=0.28s in [0.2,20]s) | 1.0*delta          |  0.14035 |  0.14035 |   0.00% |   0.00%
+  Group C           | Pure Timescale Heterogeneity (equal 50/50, tau1!=tau2) | 1.0*delta          |  0.39657 |  0.39918 |   0.65% | -182.57%
+  Group D           | Positive Heterogeneous Joint Co-Design (tau1!=tau2)    | 1.0*delta          |  0.14035 |  0.14035 |   0.00% |  -0.00%
+  Group E (Linf)    | Passive Differential Reverse-Creep (deterministic worst-case L_inf) | 2.0*delta (deterministic) |  0.14815 |  0.14815 |   0.00% |  -5.56%
+  Group E (RMS-ref) | Passive Differential Reverse-Creep (stochastic RMS reference only) | sqrt(2)*delta (stochastic ref) |  0.14815 |  0.14815 |   0.00% |  -5.56%
+  Group F           | Ideal Purely Elastic Memoryless Limit (G_inf=4.0)      | 1.0*delta          |  0.10000 |  0.10000 |   0.00% |  28.75%
 
-3. WP6 — BILEVEL MINIMAX OPTIMAL RELAXATION SPECTRUM vs LOG-UNIFORM SPECTRUM (N=4, B_G=4.0)
-----------------------------------------------------------------------------------------------------------
-  Task                      | Log-Uniform Taus           | LogU Diam | Bilevel Minimax Taus       | Bilevel D | Gain%
-  ------------------------------------------------------------------------------------------------------------------
-  pure_transient            | [0.2, 0.928, 4.309, 20.0]  |   0.40498 | [0.2, 0.928, 4.309, 20.0]  |   0.40498 |   0.0%
-  unknown_init_hold         | [0.2, 0.928, 4.309, 20.0]  |   0.67304 | [0.317, 0.928, 4.309, 20.0] |   0.64647 |   4.0%
-  mixed_transient_and_hold  | [0.2, 0.928, 4.309, 20.0]  |   0.67304 | [0.317, 0.928, 4.309, 20.0] |   0.64647 |   4.0%
+3. WP6 — NUMERICAL CANDIDATE SPECTRUM (MULTI-START CONTINUOUS POWELL/NELDER-MEAD) vs LOG-UNIFORM (N=4, B_G=4.0)
+--------------------------------------------------------------------------------------------------------------------
+  Task                      | Log-Uniform Taus           | LogU Diam | Numerical Candidate Taus     | Cand D    | Gain%
+  ----------------------------------------------------------------------------------------------------------------------
+  pure_transient            | [0.2, 0.928, 4.309, 20.0]  |   0.40498 | [0.2, 0.928, 4.309, 20.0]    |   0.40498 |   0.0%
+  unknown_init_hold         | [0.2, 0.928, 4.309, 20.0]  |   0.67304 | [0.367, 0.928, 4.309, 20.0]  |   0.64453 |   4.2%
+  mixed_transient_and_hold  | [0.2, 0.928, 4.309, 20.0]  |   0.67304 | [0.367, 0.928, 4.309, 20.0]  |   0.64453 |   4.2%
 
-4. WP3 FINE-TUNING — SOFT INDUCTIVE TACTILE ZERO-VIOLATION CLOSURE (THEOREM T5.2 TRANSIENT MARGIN)
-----------------------------------------------------------------------------------------------------------
-  Strictly val-calibrated parameters: delta_cal = 0.02247 | eta_trans = 2.80533 | FS = 14.568 N
+4. WP3 FINE-TUNING — SOFT INDUCTIVE TACTILE ZERO-VIOLATION CLOSURE (VALIDATION-CALIBRATED EMPIRICAL TRANSIENT MARGIN)
+--------------------------------------------------------------------------------------------------------------------
+  Strictly val-calibrated parameters: delta_cal = 0.02247 | eta_trans_empirical = 2.80533 | FS = 14.568 N
+  Note (E05): eta_trans * |dy| is a Validation-Calibrated Empirical Transient Margin (not a deterministic T5.2 ROM bound).
   Split                      | TrajCov(W95)       | CondCov% | Viols | MaxViol  | Abst%  | AccW (N / %FS)     | Use85%
-  --------------------------------------------------------------------------------------------------------------
-  test_id                    | 2/2  [34.2,100.0]  | 100.00%  |     0 | 0.00e+00 |  67.2% | 10.974 N ( 75.3%) |  32.9%
-  test_ood_config_rate_shift | 5/5  [56.6,100.0]  | 100.00%  |     0 | 0.00e+00 |  46.4% | 10.139 N ( 69.6%) |  53.6%
-  test_ood_fast_step_hold    | 3/3  [43.9,100.0]  | 100.00%  |     0 | 0.00e+00 |  46.9% |  9.794 N ( 67.2%) |  53.1%
-  test_ood_all               | 8/8  [67.6,100.0]  | 100.00%  |     0 | 0.00e+00 |  46.5% | 10.010 N ( 68.7%) |  53.5%
-  (Benchmark comparison on test_ood_all: RegDirectPWLInv width = 213.28% FS -> Use85% = 0.0%; LSTM = 47.0%; 1D-CNN = 61.3%.)
+  ------------------------------------------------------------------------------------------------------------------
+  test_id                    | 2/2  [34.2,100.0]  | 100.00%  |     0 | 0.00e+00 |  67.2% | 10.974 N ( 75.3%)  |  32.9%
+  test_ood_config_rate_shift | 5/5  [56.6,100.0]  | 100.00%  |     0 | 0.00e+00 |  46.4% | 10.139 N ( 69.6%)  |  53.6%
+  test_ood_fast_step_hold    | 3/3  [43.9,100.0]  | 100.00%  |     0 | 0.00e+00 |  46.9% |  9.794 N ( 67.2%)  |  53.1%
+  test_ood_all               | 8/8  [67.6,100.0]  | 100.00%  |     0 | 0.00e+00 |  46.5% | 10.010 N ( 68.7%)  |  53.5%
+  (Benchmark comparison on test_ood_all: RegDirectPWLInv width = 213.28% FS -> Use85% = 0.0%; LSTM = 39.8% [MaxViol 5.99 N]; 1D-CNN = 52.0% [MaxViol 8.00 N].)
 ==========================================================================================================

@@ -1,0 +1,108 @@
+========================================================================================================
+P62 V2.1 AUDIT CLOSURE REPORT (CLEARING E01-E04, L01-L02, E13-E15, E16-E20, E05)
+========================================================================================================
+Baseline Audited Commit : 753b05f
+Environment             : Python 3.12.10 (Core/LP/MILP) + Python 3.9 (Stage 0 PyTorch/Pandas export)
+Overall Closure Status  : ALL 15 AUDIT ITEMS CLEARED & REGRESSION-VERIFIED
+
+--------------------------------------------------------------------------------------------------------
+1. STAGE 1 — P0 CERTIFICATE & SET-INVERSION REGRESSION GATE (E01-E04, L01-L02)
+--------------------------------------------------------------------------------------------------------
+Executable Suite: src/test_audit_e01_e04_regression.py -> 12/12 PASSED
+  [PASS] E01a-SAT-UNION-LB          : y=0.95, S=1.0, r=0.1 -> feasible=True, p_lb=0.850000000 (exact union u>=y-r, includes 0.85)
+  [PASS] E01b-SAT-INFEASIBLE        : y=2.0, S=1.0, r=0.1 -> feasible=False, abstained=True (y-r > S rejected)
+  [PASS] E02a-FIXED-P1-BILATERAL    : p1_fixed=[0,0], G_inf=1, delta=0.1 -> worst_diameter=0.200000000 (p2=[0,0.2], COLLISION)
+  [PASS] E02b-FIXED-P1-JOINT-2-9    : p1_fixed=[0,1], rho=0.1, delta=0, joint -> worst_diameter=2/9=0.222222222222222 (p2=11/9, g1=1.1, g2=0.9, COLLISION)
+  [PASS] E03-JOINT-CONST-GAIN       : time-varying-gain trap -> D_upper=0.5000, D_lower=0.0, witness_valid=False, status=UNRESOLVED (rejects non-constant gain witness)
+  [PASS] E04-NEG-U-MULT-RHO         : negative unloading u=[-0.55,-0.43], use_multiplicative_rho=True -> all_feasible=True, covered=True (no endpoint inversion)
+  [PASS] L01-WINDOW-REACHABLE-STATE : causal_window=4, z0_bounds=(0,0) at step 10 -> feasible=True, p_lb=0.7076 <= 1.0 <= p_ub=1.2095
+  [PASS] L02-WINDOW-STRICT-CAUSAL   : future mutation Y[:, 5:]=999 -> prefix [0..4] bit-for-bit identical (max_lb_diff=0.0, max_ub_diff=0.0)
+  [PASS] 62T-E06-S0-REGIMES         : pure bias & pure decaying initial state match exact closed forms (err=0.0)
+  [PASS] 62T-E07-T11-IMPULSE        : Delta_P=4/35, achievable impulse lower bound I_ramp(6)=909/4480=0.202901785714286 < I_const_2delta=0.435595703125
+  [PASS] 62T-E10-ALPHA-ENDPOINTS    : alpha_min=exp(-dt/tau_min)=0.006738 < alpha_max=exp(-dt/tau_max)=0.951229, N_min=9 >= 1 (0.796812 completely purged)
+  [PASS] STD-V21-TRUE-HETERO        : pure Maxwell B_G=2, tau=(0.5,4.0) diam=1.133115 < best free-tau0 homo 1.200250 (-5.59%), < Ch1-only 1.575642, < Ch2-only 1.206244
+
+Core Mathematical Gate Confirmation:
+  - V1 Frozen Theory Benchmarks (src/verify_master_benchmarks.py) : 14/14 PASS | max_abs_error = 3.331e-16 < 1e-12
+  - V2 Adversarial Benchmarks (src/verify_v2_certificates.py)     : 4/4 PASS (STD-V2-CAL-JOINT updated to 2/9 = 0.222222222222222, err = 1.11e-16)
+  - V2 50-Instance Property Fuzzing (K=4, incl. const (g1,g2))    : PASS | False Safe = 0 | False Collision = 0 | MILP vs 2^K BF err = 1.332e-15
+
+--------------------------------------------------------------------------------------------------------
+2. STAGE 2 — FAIR CO-DESIGN ATTRIBUTION & CONTINUOUS SPECTRUM (E13-E15)
+--------------------------------------------------------------------------------------------------------
+Key Scientific Correction (E13 & E14):
+  - Group B (homogeneous baseline) now freely optimizes common tau0 in [0.2, 20.0]s (identical domain to Groups C-E).
+  - Every group reports mandatory Ch1-only ablation (ch1_only_diameter & ch2_marginal_reduction_pct).
+  - Group E strictly separates deterministic worst-case L_inf noise (2.0*delta, primary) from stochastic RMS reference (sqrt(2)*delta).
+
+  Group             | Description                                                | Noise                     | Diam     | Ch1Only  | Ch2Red% | RedVsB%
+  ---------------------------------------------------------------------------------------------------------------------------------------------------
+  Group A           | Raw Homogeneous Baseline (50/50, tau0=2.0s)                | 1.0*delta                 | 0.56327  | 0.56327  |  -0.00% | -301.34%
+  Group B           | Fair Optimized Homogeneous (free tau0=0.28s in [0.2,20]s)  | 1.0*delta                 | 0.14035  | 0.14035  |   0.00% |    0.00%
+  Group C           | Pure Timescale Heterogeneity (equal 50/50, tau1!=tau2)     | 1.0*delta                 | 0.39657  | 0.39918  |   0.65% | -182.57%
+  Group D           | Positive Heterogeneous Joint Co-Design (tau1!=tau2)        | 1.0*delta                 | 0.14035  | 0.14035  |   0.00% |   -0.00%
+  Group E (Linf)    | Passive Differential Reverse-Creep (deterministic L_inf)   | 2.0*delta (deterministic) | 0.14815  | 0.14815  |   0.00% |   -5.56%
+  Group E (RMS-ref) | Passive Differential Reverse-Creep (stochastic RMS ref)    | sqrt(2)*delta (stoch ref) | 0.14815  | 0.14815  |   0.00% |   -5.56%
+  Group F           | Ideal Purely Elastic Memoryless Limit (G_inf=4.0)          | 1.0*delta                 | 0.10000  | 0.10000  |   0.00% |   28.75%
+
+  Honest Attribution Conclusion:
+  The earlier V2.0 "42.2%-45.4% compression over Group B" was an artifact of locking Group B to tau0=2.0s while letting
+  Groups D/E select fast tau1=0.2s and concentrate budget on Ch1. Under fair free-tau0 optimization and unconstrained
+  budget concentration, a single high-gain fast channel (Group B, tau0=0.28s) achieves 0.14035 and matches Group D (Ch2Red=0.0%).
+  Genuine multi-channel timescale heterogeneity benefit emerges under equal-channel budget constraints: +0.65% in Group C
+  and +4.24% in the N=4 equal-budget WP6 hold/mixed tasks below.
+
+WP6 Numerical Candidate Spectrum (E15 — multi-start coordinate + continuous Powell/Nelder-Mead; NOT certified global optimum):
+  Task                      | Log-Uniform Taus          | LogU Diam | Numerical Candidate Taus    | Cand D   | Gain%
+  ------------------------------------------------------------------------------------------------------------------
+  pure_transient            | [0.2, 0.928, 4.309, 20.0] | 0.40498   | [0.2, 0.928, 4.309, 20.0]   | 0.40498  |  0.0%
+  unknown_init_hold         | [0.2, 0.928, 4.309, 20.0] | 0.67304   | [0.367, 0.928, 4.309, 20.0] | 0.64453  |  4.2%
+  mixed_transient_and_hold  | [0.2, 0.928, 4.309, 20.0] | 0.67304   | [0.367, 0.928, 4.309, 20.0] | 0.64453  |  4.2%
+
+--------------------------------------------------------------------------------------------------------
+3. STAGE 3 — DATA CLEANING, EXACT FRAME ALIGNMENT, STATS & WORDING (E16-E20, E05)
+--------------------------------------------------------------------------------------------------------
+  - E17 (EMPA Non-Overlapping Slices):
+      src/prepare_datasets.py updated to half-open [s, e) for intermediate cycles (closed only on final cycle);
+      orig_sample_range recorded in audit_manifest.json and verify_disjoint_splits asserts zero cross-split sample overlap.
+      Rebuilt EMPA: 15 trajectories, 4049 samples (train=460, val=153, test_id=153, test_ood=3283), zero boundary overlap.
+
+  - E16 (REMODEL Exact Frame Alignment):
+      src/export_stage0_per_frame_preds.py exported frozen Stage 0 LSTM & 1D-CNN per-frame test predictions.
+      src/verify_v2_real_data.py evaluates ALL methods (lstm, cnn1d, reg_direct_pwl_inv, r_dyn_inv_linear) on the
+      EXACT SAME (trajectory_id, eval_indices) set and asserts identical n_eval_frames across all methods per (dataset, split).
+
+  - E18 (Trajectory Coverage Filtering):
+      Both src/verify_v2_real_data.py and src/run_v2_final_showdown.py filter n_valid_frames > 0 before computing
+      cond_traj_cov, report n_total_trajs / n_valid_trajs / n_fully_abstained_trajs, and output "N/A" when n_valid_trajs == 0.
+
+  - E05 & E20 (Terminology & Scientific Claim Rigor):
+      * eta_trans * |dy| is explicitly labeled "Validation-Calibrated Empirical Transient Margin" (NOT a deterministic T5.2 ROM bound).
+      * EMPA 100% abstention is described strictly as "current model and calibrated error tube cannot meet the 85% FS precision
+        requirement" (NOT claiming proof of rate-independent hysteresis).
+
+  - E19 (Reproducibility):
+      * requirements.txt updated to include pandas, openpyxl, and torch.
+      * README.md cleanly split into Track A (Zero-External-Data Mathematical & Physical Gate) and Track B (Full Real-Data
+        Reproduction including Stage 0 train_baseline.py & export_stage0_per_frame_preds.py).
+
+E16-Aligned Test-Only Real-Data Summary (test_ood_all):
+  Dataset                       | Method                | n_eval | CondCov% | Abst%  | AccW(%FS) | Use85% | MaxViol  | CondTraj(W95)
+  -------------------------------------------------------------------------------------------------------------------------------
+  remodel_opto_tactile          | lstm                  |  2230  |  97.22%  |   0.0% |   9.33%   |  97.2% | 3.83e-01 | 7/15 [24.8,69.9]
+  remodel_opto_tactile          | cnn1d                 |  2230  |  99.28%  |   0.0% |   9.25%   |  99.3% | 3.03e+00 | 10/15 [41.7,84.8]
+  remodel_opto_tactile          | reg_direct_pwl_inv    |  2230  |  63.63%  |   0.0% |  12.12%   |  63.6% | 5.24e+00 | 7/15 [24.8,69.9]
+  remodel_opto_tactile          | r_dyn_inv_linear      |  2230  | 100.00%  |  42.5% |  45.02%   |  57.5% | 0.00e+00 | 9/9 [70.1,100.0]
+  empa_piezoresistive_elastomer | lstm                  |  3283  |  45.39%  |   0.0% |  25.18%   |  45.4% | 2.99e-01 | 0/5 [0.0,43.4]
+  empa_piezoresistive_elastomer | cnn1d                 |  3283  |  41.82%  |   0.0% |  32.59%   |  41.8% | 2.67e-01 | 0/5 [0.0,43.4]
+  empa_piezoresistive_elastomer | reg_direct_pwl_inv    |  3283  |  13.13%  |   0.0% | 149.56%   |   0.0% | 3.12e+00 | 0/5 [0.0,43.4]
+  empa_piezoresistive_elastomer | r_dyn_inv_linear      |  3283  |    N/A   | 100.0% |    N/A    |   0.0% | 0.00e+00 | N/A N/A
+  empa_piezoresistive_elastomer | r_dyn_inv_hammerstein |  3283  |    N/A   | 100.0% |    N/A    |   0.0% | 0.00e+00 | N/A N/A
+  soft_inductive_tactile        | lstm                  |  1647  |  39.80%  |   0.0% |   9.09%   |  39.8% | 5.99e+00 | 0/8 [0.0,32.4]
+  soft_inductive_tactile        | cnn1d                 |  1647  |  52.05%  |   0.0% |  13.55%   |  52.0% | 8.00e+00 | 0/8 [0.0,32.4]
+  soft_inductive_tactile        | reg_direct_pwl_inv    |  1647  | 100.00%  |   0.0% | 213.28%   |   0.0% | 0.00e+00 | 8/8 [67.6,100.0]
+  soft_inductive_tactile        | r_dyn_inv_linear      |  1647  |  99.88%  |   0.0% |  72.26%   |  99.9% | 1.56e-01 | 6/8 [40.9,92.9]
+  soft_inductive_tactile (WP3*) | r_dyn_inv_emp_margin  |  1647  | 100.00%  |  46.5% |  68.70%   |  53.5% | 0.00e+00 | 8/8 [67.6,100.0]
+  (*WP3 uses Validation-Calibrated Empirical Transient Margin eta_trans=2.80533; 0 violations across all 8/8 OOD trajectories.)
+
+========================================================================================================

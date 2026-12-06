@@ -333,33 +333,39 @@ def certify_linear_viscoelastic_collision(
             bounds.append((-b0_i, b0_i))
 
     steps = list(range(1, K + 1)) if target_steps is None else [int(s) for s in target_steps]
+    # E02: When p1_fixed is provided, MUST check BOTH directions max(p1 - p2) and max(p2 - p1)!
+    directions = [(1.0, -1.0), (-1.0, 1.0)] if p1_fixed is not None else [(1.0, -1.0)]
     best_diam = -np.inf
     best_step = None
     best_x = None
     per_step_diam = {}
 
     for n in steps:
-        c = np.zeros(n_vars, dtype=np.float64)
-        c[off_p1 + n] = -1.0
-        c[off_p2 + n] = 1.0
-        res = _solve_lp_highs(c=c, A_ub=A_ub, b_ub=b_ub, A_eq=A_eq, b_eq=b_eq, bounds=bounds)
-        st = _classify_highs_status(res)
-        if st != "OPTIMAL":
-            return {
-                "status": "UNRESOLVED",
-                "J": float("nan"),
-                "worst_diameter": float("nan"),
-                "D_lower": float("nan"),
-                "D_upper": float("nan"),
-                "calibration_mode": calibration_mode,
-                "message": f"LP status={st} at step n={n}: {getattr(res, 'message', '')}",
-            }
-        diam_n = float(-res.fun)
-        per_step_diam[n] = diam_n
-        if diam_n > best_diam:
-            best_diam = diam_n
-            best_step = n
-            best_x = res.x.copy()
+        best_n = -np.inf
+        for sgn1, sgn2 in directions:
+            c = np.zeros(n_vars, dtype=np.float64)
+            c[off_p1 + n] = -sgn1
+            c[off_p2 + n] = -sgn2
+            res = _solve_lp_highs(c=c, A_ub=A_ub, b_ub=b_ub, A_eq=A_eq, b_eq=b_eq, bounds=bounds)
+            st = _classify_highs_status(res)
+            if st != "OPTIMAL":
+                return {
+                    "status": "UNRESOLVED",
+                    "J": float("nan"),
+                    "worst_diameter": float("nan"),
+                    "D_lower": float("nan"),
+                    "D_upper": float("nan"),
+                    "calibration_mode": calibration_mode,
+                    "message": f"LP status={st} at step n={n}: {getattr(res, 'message', '')}",
+                }
+            diam_dir = float(-res.fun)
+            if diam_dir > best_n:
+                best_n = diam_dir
+            if diam_dir > best_diam:
+                best_diam = diam_dir
+                best_step = n
+                best_x = res.x.copy()
+        per_step_diam[n] = best_n
 
     p1 = best_x[off_p1 : off_p1 + n_p]
     p2 = best_x[off_p2 : off_p2 + n_p]
@@ -369,8 +375,13 @@ def certify_linear_viscoelastic_collision(
     b2_all = best_x[off_b2 : off_b2 + n_ch]
 
     # Independent raw-forward check of witness pair
+    # E03: In calibration_mode="joint", per-step envelope LP is an OUTER RELAXATION (D_upper only).
+    # Must solve a 2D feasibility LP for a TIME-INVARIANT constant gain pair (g1, g2) in [1-rho, 1+rho]^2!
+    witness_g1 = scale_lo
+    witness_g2 = scale_lo
     max_obs_diff = 0.0
     m_off = 0
+    u1_list, u2_list = [], []
     for ci, ch in enumerate(parsed):
         M_i = ch["M"]
         u1, _ = _eval_raw_pwl_forward(
@@ -381,22 +392,52 @@ def certify_linear_viscoelastic_collision(
             p2, ch["G_inf"], ch["G_tilde"], ch["alphas"],
             s0=s2_all[m_off : m_off + M_i], b0=0.0,
         )
-        if calibration_mode == "shared":
-            y1 = scale_lo * u1 + float(b1_all[ci])
-            y2 = scale_lo * u2 + float(b2_all[ci])
-            diff = float(np.max(np.abs(y1[1:] - y2[1:])))
-        else:
-            # In joint mode, check minimum achievable gap over g1, g2 in [1-rho, 1+rho]
-            lo1 = np.minimum(scale_lo * u1[1:], scale_hi * u1[1:]) + float(b1_all[ci])
-            hi1 = np.maximum(scale_lo * u1[1:], scale_hi * u1[1:]) + float(b1_all[ci])
-            lo2 = np.minimum(scale_lo * u2[1:], scale_hi * u2[1:]) + float(b2_all[ci])
-            hi2 = np.maximum(scale_lo * u2[1:], scale_hi * u2[1:]) + float(b2_all[ci])
-            gap = np.maximum(0.0, np.maximum(lo1 - hi2, lo2 - hi1))
-            diff = float(np.max(gap))
-        max_obs_diff = max(max_obs_diff, diff)
+        u1_list.append(u1[1:])
+        u2_list.append(u2[1:])
         m_off += M_i
 
-    witness_valid = bool(max_obs_diff <= 2.0 * float(delta) + 1e-9)
+    if calibration_mode == "shared":
+        for ci in range(n_ch):
+            y1 = scale_lo * u1_list[ci] + float(b1_all[ci])
+            y2 = scale_lo * u2_list[ci] + float(b2_all[ci])
+            max_obs_diff = max(max_obs_diff, float(np.max(np.abs(y1 - y2))))
+        witness_valid = bool(max_obs_diff <= 2.0 * float(delta) + 1e-9)
+    else:
+        # 2D constant-gain feasibility LP: min t s.t. |g1*u1[c,n] + b1[c] - (g2*u2[c,n] + b2[c])| <= t
+        # Variables: [g1, g2, t]
+        g_rows = []
+        g_rhs = []
+        for ci in range(n_ch):
+            db = float(b1_all[ci] - b2_all[ci])
+            for n_idx in range(K):
+                u1v = float(u1_list[ci][n_idx])
+                u2v = float(u2_list[ci][n_idx])
+                g_rows.append([u1v, -u2v, -1.0])
+                g_rhs.append(-db)
+                g_rows.append([-u1v, u2v, -1.0])
+                g_rhs.append(db)
+        g_res = _solve_lp_highs(
+            c=np.array([0.0, 0.0, 1.0], dtype=np.float64),
+            A_ub=np.asarray(g_rows, dtype=np.float64),
+            b_ub=np.asarray(g_rhs, dtype=np.float64),
+            bounds=[(scale_lo, scale_hi), (scale_lo, scale_hi), (0.0, None)],
+        )
+        if _classify_highs_status(g_res) == "OPTIMAL":
+            witness_g1 = float(g_res.x[0])
+            witness_g2 = float(g_res.x[1])
+            # Re-evaluate raw forward residual with the constant gain pair (g1, g2)
+            max_obs_diff = 0.0
+            for ci in range(n_ch):
+                y1 = witness_g1 * u1_list[ci] + float(b1_all[ci])
+                y2 = witness_g2 * u2_list[ci] + float(b2_all[ci])
+                max_obs_diff = max(max_obs_diff, float(np.max(np.abs(y1 - y2))))
+            witness_valid = bool(max_obs_diff <= 2.0 * float(delta) + 1e-9)
+        else:
+            witness_g1 = None
+            witness_g2 = None
+            max_obs_diff = float("inf")
+            witness_valid = False
+
     J = float(best_diam - float(eps_req))
     if best_diam + float(eta_num) <= float(eps_req):
         status = "SEPARATED"
@@ -416,6 +457,8 @@ def certify_linear_viscoelastic_collision(
         "calibration_mode": calibration_mode,
         "witness_p1": p1,
         "witness_p2": p2,
+        "witness_g1": witness_g1,
+        "witness_g2": witness_g2,
         "witness_max_obs_diff": max_obs_diff,
         "witness_valid": witness_valid,
     }
@@ -511,23 +554,26 @@ def _solve_saturation_branch_lp(
     best_p1 = None
     best_p2 = None
     any_opt = False
+    # E02: When p1_fixed is provided, MUST check BOTH directions max(p1 - p2) and max(p2 - p1)!
+    directions = [(1.0, -1.0), (-1.0, 1.0)] if p1_fixed is not None else [(1.0, -1.0)]
 
     for k in range(K):
-        c = np.zeros(2 * K, dtype=np.float64)
-        c[k] = -1.0
-        c[K + k] = 1.0
-        res = _solve_lp_highs(c=c, A_ub=A_mat, b_ub=b_vec, bounds=bounds)
-        st = _classify_highs_status(res)
-        if st == "NUMERICAL_FAILURE":
-            return "NUMERICAL_FAILURE", float("nan"), None, None
-        if st == "INFEASIBLE":
-            return "INFEASIBLE", -np.inf, None, None
-        any_opt = True
-        val = float(-res.fun)
-        if val > best_val:
-            best_val = val
-            best_p1 = np.concatenate([[0.0], res.x[:K]])
-            best_p2 = np.concatenate([[0.0], res.x[K:]])
+        for sgn1, sgn2 in directions:
+            c = np.zeros(2 * K, dtype=np.float64)
+            c[k] = -sgn1
+            c[K + k] = -sgn2
+            res = _solve_lp_highs(c=c, A_ub=A_mat, b_ub=b_vec, bounds=bounds)
+            st = _classify_highs_status(res)
+            if st == "NUMERICAL_FAILURE":
+                return "NUMERICAL_FAILURE", float("nan"), None, None
+            if st == "INFEASIBLE":
+                return "INFEASIBLE", -np.inf, None, None
+            any_opt = True
+            val = float(-res.fun)
+            if val > best_val:
+                best_val = val
+                best_p1 = np.concatenate([[0.0], res.x[:K]])
+                best_p2 = np.concatenate([[0.0], res.x[K:]])
     return ("OPTIMAL" if any_opt else "INFEASIBLE"), best_val, best_p1, best_p2
 
 

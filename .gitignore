@@ -7,9 +7,10 @@ data/
 *.mat
 *.parquet
 
-# Internal handoff notes, docs & legacy / binary artifacts
+# Internal handoff notes, audit reports, docs & legacy / binary artifacts
 HANDOFF.md
 KNOWLEDGE.md
+*错误检查报告*
 docs/
 *.npz
 runs/stage0_baseline/

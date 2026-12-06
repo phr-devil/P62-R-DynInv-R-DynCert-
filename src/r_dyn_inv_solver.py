@@ -513,26 +513,97 @@ def solve_r_dyn_inv_enclosure_lp(
     assert n_ch == len(channels) == len(deltas)
     assert np.all(deltas > 0.0)
 
-    # First solve unweighted minimax point LP (for backward compatibility with r_star)
-    point_res = solve_r_dyn_inv_point_lp(
-        y_meas=Y,
-        dt=dt,
-        taus=taus,
-        channels=channels,
-        p_bounds=p_bounds,
-        z0_bounds=z0_bounds,
-        channel_weights=None,
-    )
+    # When causal_window is active, enforce STRICT online causality (L01 & L02):
+    # - NEVER pre-peek at future frames via global full-trajectory feasibility LP.
+    # - At window entry s > 0, use the reachable state envelope [min(z0_lo, p_lo), max(z0_hi, p_hi)]
+    #   because z_m[s-1] is a convex combination of z0 and p[0..s-1] (avoids pinning z_m[s-1] to z0_bounds!).
+    indices = list(range(n_steps)) if eval_indices is None else [int(i) for i in eval_indices]
+    p_lb = np.full(n_steps, np.nan, dtype=np.float64)
+    p_ub = np.full(n_steps, np.nan, dtype=np.float64)
+    _, act_taus, act_channels = _filter_active_modes(taus, channels)
+    m_act = len(act_taus)
 
-    # Check exact polytope feasibility via delta-weighted minimax LP: min rho s.t. |res_c| <= rho * delta_c
+    if causal_window is not None and causal_window < n_steps:
+        cache = {}
+        W_max = int(causal_window)
+        n_lp_solved = 0
+        abstain_frames = np.zeros(n_steps, dtype=bool)
+        # Reachable state box at s > 0: convex hull of z0_bounds and p_bounds
+        def _reach_bound(zb, pb):
+            lo = None if (zb[0] is None or pb[0] is None) else min(float(zb[0]), float(pb[0]))
+            hi = None if (zb[1] is None or pb[1] is None) else max(float(zb[1]), float(pb[1]))
+            return (lo, hi)
+        z_reach_bounds = _reach_bound(z0_bounds, p_bounds)
+
+        for k in indices:
+            s = max(0, k - W_max + 1)
+            wlen = k - s + 1
+            z_entry_b = z0_bounds if s == 0 else z_reach_bounds
+            ckey = (wlen, s == 0)
+            if ckey not in cache:
+                A_eq_w, C_obs_w, b_w, n_vars_w = _build_sparse_statespace_matrices(wlen, dt, act_taus, act_channels)
+                A_ub_w = sparse.vstack([C_obs_w, -C_obs_w], format="csc")
+                b_eq_w = np.zeros(A_eq_w.shape[0], dtype=np.float64) if m_act > 0 else None
+                A_eq_use = A_eq_w if m_act > 0 else None
+                delta_w = np.repeat(deltas, wlen)
+                bounds_w = [p_bounds] * wlen + [(None, None)] * (m_act * wlen) + [z_entry_b] * m_act
+                cache[ckey] = (A_eq_use, b_eq_w, A_ub_w, b_w, delta_w, bounds_w, n_vars_w)
+            A_eq_use, b_eq_w, A_ub_w, b_w, delta_w, bounds_w, n_vars_w = cache[ckey]
+
+            rhs_w = Y[:, s : k + 1].reshape(-1) - b_w
+            b_ub_w = np.concatenate([rhs_w + delta_w, -rhs_w + delta_w])
+            target_idx = wlen - 1
+
+            c_min = np.zeros(n_vars_w, dtype=np.float64)
+            c_min[target_idx] = 1.0
+            r_min = _solve_lp_highs(c=c_min, A_ub=A_ub_w, b_ub=b_ub_w, A_eq=A_eq_use, b_eq=b_eq_w, bounds=bounds_w)
+            n_lp_solved += 1
+            if not r_min.success:
+                if allow_abstain:
+                    abstain_frames[k] = True
+                    continue
+                raise RuntimeError(f"Windowed enclosure min LP failed at k={k}: {r_min.message}")
+
+            c_max = np.zeros(n_vars_w, dtype=np.float64)
+            c_max[target_idx] = -1.0
+            r_max = _solve_lp_highs(c=c_max, A_ub=A_ub_w, b_ub=b_ub_w, A_eq=A_eq_use, b_eq=b_eq_w, bounds=bounds_w)
+            n_lp_solved += 1
+            if not r_max.success:
+                if allow_abstain:
+                    abstain_frames[k] = True
+                    continue
+                raise RuntimeError(f"Windowed enclosure max LP failed at k={k}: {r_max.message}")
+
+            p_lb[k] = float(r_min.fun)
+            p_ub[k] = float(-r_max.fun)
+
+        any_abst = bool(np.any(abstain_frames[indices]))
+        return {
+            "abstained": bool(np.all(abstain_frames[indices])),
+            "abstain_frames": abstain_frames,
+            "abstain_reason": "Online causal window infeasible on one or more frames" if any_abst else None,
+            "max_delta_ratio": float("nan"),
+            "p_hat": 0.5 * (p_lb + p_ub),
+            "z0_hat": np.zeros(m_modes, dtype=np.float64),
+            "r_star": float("nan"),
+            "r_star_lp": float("nan"),
+            "lp_primal_slack": 0.0,
+            "p_lb": p_lb,
+            "p_ub": p_ub,
+            "eval_indices": indices,
+            "n_lp_solved": n_lp_solved,
+            "causal_window": causal_window,
+            "delta_per_channel": deltas.tolist(),
+        }
+
+    # Full-horizon (non-windowed) mode
+    point_res = solve_r_dyn_inv_point_lp(
+        y_meas=Y, dt=dt, taus=taus, channels=channels,
+        p_bounds=p_bounds, z0_bounds=z0_bounds, channel_weights=None,
+    )
     feas_res = solve_r_dyn_inv_point_lp(
-        y_meas=Y,
-        dt=dt,
-        taus=taus,
-        channels=channels,
-        p_bounds=p_bounds,
-        z0_bounds=z0_bounds,
-        channel_weights=(1.0 / deltas),
+        y_meas=Y, dt=dt, taus=taus, channels=channels,
+        p_bounds=p_bounds, z0_bounds=z0_bounds, channel_weights=(1.0 / deltas),
     )
     max_delta_ratio = float(feas_res["r_star"])
 
@@ -553,78 +624,33 @@ def solve_r_dyn_inv_enclosure_lp(
                 "n_lp_solved": 2,
                 "delta_per_channel": deltas.tolist(),
             }
-        raise RuntimeError(
-            f"Enclosure LP infeasible: max_c(res_c/delta_c)={max_delta_ratio:.6f} > 1.0"
-        )
+        raise RuntimeError(f"Enclosure LP infeasible: max_c(res_c/delta_c)={max_delta_ratio:.6f} > 1.0")
 
-    indices = list(range(n_steps)) if eval_indices is None else [int(i) for i in eval_indices]
-    p_lb = np.full(n_steps, np.nan, dtype=np.float64)
-    p_ub = np.full(n_steps, np.nan, dtype=np.float64)
-    n_lp_solved = 2  # point_res + feas_res
+    n_lp_solved = 2
+    A_eq, C_obs, b_stack, n_vars = _build_sparse_statespace_matrices(n_steps, dt, act_taus, act_channels)
+    rhs = Y.reshape(-1) - b_stack
+    delta_vec = np.repeat(deltas, n_steps)
+    A_ub = sparse.vstack([C_obs, -C_obs], format="csc")
+    b_ub = np.concatenate([rhs + delta_vec, -rhs + delta_vec])
+    b_eq = np.zeros(A_eq.shape[0], dtype=np.float64) if m_act > 0 else None
+    A_eq_use = A_eq if m_act > 0 else None
+    bounds = [p_bounds] * n_steps + [(None, None)] * (m_act * n_steps) + [z0_bounds] * m_act
 
-    _, act_taus, act_channels = _filter_active_modes(taus, channels)
-    m_act = len(act_taus)
+    for k in indices:
+        c_min = np.zeros(n_vars, dtype=np.float64)
+        c_min[k] = 1.0
+        r_min = _solve_lp_highs(c=c_min, A_ub=A_ub, b_ub=b_ub, A_eq=A_eq_use, b_eq=b_eq, bounds=bounds)
+        if not r_min.success:
+            raise RuntimeError(f"Full-horizon enclosure min LP failed at k={k}: {r_min.message}")
+        p_lb[k] = float(r_min.fun)
 
-    if causal_window is None or causal_window >= n_steps:
-        A_eq, C_obs, b_stack, n_vars = _build_sparse_statespace_matrices(n_steps, dt, act_taus, act_channels)
-        rhs = Y.reshape(-1) - b_stack
-        delta_vec = np.repeat(deltas, n_steps)
-        A_ub = sparse.vstack([C_obs, -C_obs], format="csc")
-        b_ub = np.concatenate([rhs + delta_vec, -rhs + delta_vec])
-        b_eq = np.zeros(A_eq.shape[0], dtype=np.float64) if m_act > 0 else None
-        A_eq_use = A_eq if m_act > 0 else None
-        bounds = [p_bounds] * n_steps + [(None, None)] * (m_act * n_steps) + [z0_bounds] * m_act
-
-        for k in indices:
-            c_min = np.zeros(n_vars, dtype=np.float64)
-            c_min[k] = 1.0
-            r_min = _solve_lp_highs(c=c_min, A_ub=A_ub, b_ub=b_ub, A_eq=A_eq_use, b_eq=b_eq, bounds=bounds)
-            if not r_min.success:
-                raise RuntimeError(f"Full-horizon enclosure min LP failed at k={k}: {r_min.message}")
-            p_lb[k] = float(r_min.fun)
-
-            c_max = np.zeros(n_vars, dtype=np.float64)
-            c_max[k] = -1.0
-            r_max = _solve_lp_highs(c=c_max, A_ub=A_ub, b_ub=b_ub, A_eq=A_eq_use, b_eq=b_eq, bounds=bounds)
-            if not r_max.success:
-                raise RuntimeError(f"Full-horizon enclosure max LP failed at k={k}: {r_max.message}")
-            p_ub[k] = float(-r_max.fun)
-            n_lp_solved += 2
-    else:
-        # Strictly causal sound sliding-window outer relaxation (caches sparse matrices by window length)
-        cache = {}
-        W_max = int(causal_window)
-        for k in indices:
-            s = max(0, k - W_max + 1)
-            wlen = k - s + 1
-            if wlen not in cache:
-                A_eq_w, C_obs_w, b_w, n_vars_w = _build_sparse_statespace_matrices(wlen, dt, act_taus, act_channels)
-                A_ub_w = sparse.vstack([C_obs_w, -C_obs_w], format="csc")
-                b_eq_w = np.zeros(A_eq_w.shape[0], dtype=np.float64) if m_act > 0 else None
-                A_eq_use = A_eq_w if m_act > 0 else None
-                delta_w = np.repeat(deltas, wlen)
-                bounds_w = [p_bounds] * wlen + [(None, None)] * (m_act * wlen) + [z0_bounds] * m_act
-                cache[wlen] = (A_eq_use, b_eq_w, A_ub_w, b_w, delta_w, bounds_w, n_vars_w)
-            A_eq_use, b_eq_w, A_ub_w, b_w, delta_w, bounds_w, n_vars_w = cache[wlen]
-
-            rhs_w = Y[:, s : k + 1].reshape(-1) - b_w
-            b_ub_w = np.concatenate([rhs_w + delta_w, -rhs_w + delta_w])
-            target_idx = wlen - 1  # current causal step k
-
-            c_min = np.zeros(n_vars_w, dtype=np.float64)
-            c_min[target_idx] = 1.0
-            r_min = _solve_lp_highs(c=c_min, A_ub=A_ub_w, b_ub=b_ub_w, A_eq=A_eq_use, b_eq=b_eq_w, bounds=bounds_w)
-            if not r_min.success:
-                raise RuntimeError(f"Windowed enclosure min LP failed at k={k}: {r_min.message}")
-            p_lb[k] = float(r_min.fun)
-
-            c_max = np.zeros(n_vars_w, dtype=np.float64)
-            c_max[target_idx] = -1.0
-            r_max = _solve_lp_highs(c=c_max, A_ub=A_ub_w, b_ub=b_ub_w, A_eq=A_eq_use, b_eq=b_eq_w, bounds=bounds_w)
-            if not r_max.success:
-                raise RuntimeError(f"Windowed enclosure max LP failed at k={k}: {r_max.message}")
-            p_ub[k] = float(-r_max.fun)
-            n_lp_solved += 2
+        c_max = np.zeros(n_vars, dtype=np.float64)
+        c_max[k] = -1.0
+        r_max = _solve_lp_highs(c=c_max, A_ub=A_ub, b_ub=b_ub, A_eq=A_eq_use, b_eq=b_eq, bounds=bounds)
+        if not r_max.success:
+            raise RuntimeError(f"Full-horizon enclosure max LP failed at k={k}: {r_max.message}")
+        p_ub[k] = float(-r_max.fun)
+        n_lp_solved += 2
 
     return {
         "abstained": False,
@@ -905,14 +931,26 @@ def solve_pwl_set_inversion_lp(
         b_ub_vals.append(step_lim)
 
     # Observation constraints for n = k_start .. K
+    # E01 & E04 exact sign-safe preimage encoding for y = min(g*u, S) + e, |e| <= rad, g in [1-rho, 1+rho]:
+    #   For any threshold a, min_{g in [scale_lo, scale_hi]} (a / g) = a / scale_hi if a >= 0 else a / scale_lo
+    #   For any threshold b, max_{g in [scale_lo, scale_hi]} (b / g) = b / scale_lo if b >= 0 else b / scale_hi
+    def _u_min_preimage(a: float, s_lo: float, s_hi: float) -> float:
+        return (a / s_hi) if a >= 0.0 else (a / s_lo)
+
+    def _u_max_preimage(b: float, s_lo: float, s_hi: float) -> float:
+        return (b / s_lo) if b >= 0.0 else (b / s_hi)
+
     saturated_mask = np.zeros((n_ch, obs_len), dtype=bool)
     s0_offset = n_p + n_b
+    physically_infeasible = False
     for ci, op in enumerate(ch_ops):
         M_i = op["M"]
         S_i = op["S"]
         d_tot = op["delta_total"]
         scale_lo = (1.0 - op["rho"]) if use_multiplicative_rho else 1.0
         scale_hi = (1.0 + op["rho"]) if use_multiplicative_rho else 1.0
+        if scale_lo <= 0.0:
+            raise ValueError(f"rho must be < 1.0 for multiplicative mode, got {op['rho']}")
         for oi, n in enumerate(range(k_start, K + 1)):
             y_val = float(Y[ci, oi])
             rad = float(d_tot[n])
@@ -922,23 +960,62 @@ def solve_pwl_set_inversion_lp(
             if M_i > 0:
                 row_base[s0_offset : s0_offset + M_i] = op["U_s0"][n, :]
 
-            # Hard-saturation active-set mask
-            if S_i is not None and y_val >= float(S_i) - rad - 1e-12:
-                saturated_mask[ci, oi] = True
-                # One-sided lower bound: u_i[n] >= S_i - rad
-                A_ub_rows.append(-row_base * scale_hi)
-                b_ub_vals.append(-(float(S_i) - rad))
+            # E01: Exact three-region hard-saturation active-set preimage
+            if S_i is not None:
+                S_val = float(S_i)
+                if y_val - rad > S_val + 1e-12:
+                    # Region 1: y - rad > S => impossible under y = min(g*u, S) + e, |e| <= rad
+                    physically_infeasible = True
+                    break
+                elif y_val + rad < S_val - 1e-12:
+                    # Region 2: strictly unsaturated y + rad < S => exact two-sided preimage
+                    u_lo = _u_min_preimage(y_val - rad, scale_lo, scale_hi)
+                    u_hi = _u_max_preimage(y_val + rad, scale_lo, scale_hi)
+                    if rad == 0.0 and not use_multiplicative_rho:
+                        A_eq_rows.append(row_base)
+                        b_eq_vals.append(y_val)
+                    else:
+                        A_ub_rows.append(row_base)
+                        b_ub_vals.append(u_hi)
+                        A_ub_rows.append(-row_base)
+                        b_ub_vals.append(-u_lo)
+                else:
+                    # Region 3: ambiguous saturation zone y in [S - rad, S + rad]
+                    # Exact union of unsaturated [y - rad, S] and saturated [S, +inf) is g*u >= y - rad
+                    saturated_mask[ci, oi] = True
+                    u_lo = _u_min_preimage(y_val - rad, scale_lo, scale_hi)
+                    A_ub_rows.append(-row_base)
+                    b_ub_vals.append(-u_lo)
             else:
                 if rad == 0.0 and not use_multiplicative_rho:
                     A_eq_rows.append(row_base)
                     b_eq_vals.append(y_val)
                 else:
-                    # scale_lo * u <= y + rad  and  scale_hi * u >= y - rad
-                    A_ub_rows.append(row_base * scale_lo)
-                    b_ub_vals.append(y_val + rad)
-                    A_ub_rows.append(-row_base * scale_hi)
-                    b_ub_vals.append(-(y_val - rad))
+                    # E04: sign-safe exact two-sided preimage for any u in R
+                    u_lo = _u_min_preimage(y_val - rad, scale_lo, scale_hi)
+                    u_hi = _u_max_preimage(y_val + rad, scale_lo, scale_hi)
+                    A_ub_rows.append(row_base)
+                    b_ub_vals.append(u_hi)
+                    A_ub_rows.append(-row_base)
+                    b_ub_vals.append(-u_lo)
+        if physically_infeasible:
+            break
         s0_offset += M_i
+
+    if physically_infeasible:
+        steps = list(range(k_start, K + 1)) if eval_steps is None else [int(s) for s in eval_steps]
+        return {
+            "feasible": False,
+            "abstained": True,
+            "abstain_frames": np.ones(K + 1, dtype=bool),
+            "p_lb": np.full(K + 1, np.nan, dtype=np.float64),
+            "p_ub": np.full(K + 1, np.nan, dtype=np.float64),
+            "p_mid": np.full(K + 1, np.nan, dtype=np.float64),
+            "diameters": np.full(K + 1, np.nan, dtype=np.float64),
+            "saturated_mask": saturated_mask,
+            "eval_steps": steps,
+            "n_lp_solved": 0,
+        }
 
     A_ub = np.vstack(A_ub_rows) if A_ub_rows else None
     b_ub = np.asarray(b_ub_vals, dtype=np.float64) if b_ub_vals else None
@@ -1271,7 +1348,7 @@ def solve_online_causal_pwl_enclosure(
     deltas = np.asarray(delta_per_channel, dtype=np.float64)
     rhos = np.zeros(n_ch, dtype=np.float64) if rho_per_channel is None else np.asarray(rho_per_channel, dtype=np.float64)
     etas = np.zeros(n_ch, dtype=np.float64) if eta_trans_per_channel is None else np.asarray(eta_trans_per_channel, dtype=np.float64)
-    # Strictly causal per-step |Delta y[n]| for Theorem T5.2 discrete transient truncation margin
+    # Strictly causal per-step |Delta y[n]| for Validation-Calibrated Empirical Transient Margin (E05: not a deterministic T5.2 ROM bound)
     dy_abs = np.zeros_like(Y)
     if n_steps > 1:
         dy_abs[:, 1:] = np.abs(np.diff(Y, axis=1))

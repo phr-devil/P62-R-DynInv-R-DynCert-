@@ -1,9 +1,9 @@
 ============================================================================================
 P62 V2.0 PHASE 1 REPORT (WP1 & WP2): CERTIFICATE KERNEL HARDENING & MILP CROSS-VALIDATION
 ============================================================================================
-Timestamp (Local): 2026-12-02T17:57:38.389197
+Timestamp (Local): 2026-12-06T18:37:18.687977
 Environment      : Python 3.12.10 | OS: Windows-11-10.0.26300-SP0
-Total Runtime    : 23.577 s
+Total Runtime    : 24.631 s
 Overall Gate     : PASS
 
 1. SUITE 1 — ORIGINAL 11 FROZEN THEORY BENCHMARKS (14 CHECKS, TOL < 1e-12)
@@ -18,8 +18,8 @@ Overall Gate     : PASS
   [PASS] STD-V2-T5-RELAX-7/30 | 62-T exact rational desaturation benchmark S=2.5 -> 7/30 = 0.233333333333333.
   [PASS] STD-V2-T4-FAKE     | Outer relaxation D_upper=0.4 rejected by true nonlinear play check; zero false COLLISION.
          D_upper=0.400000000000000 | D_lower=0.200000000000000 | eps_req=0.3 | cert_status=UNRESOLVED | fake_nl_diff=0.2000 | err_D_upper=0.00e+00
-  [PASS] STD-V2-CAL-JOINT   | Mode A (shared)=0.0, Mode B (joint)=2/11=0.181818181818182; Y0/B0 envelope exact.
-         shared=-0.000000000000000 (err=0.00e+00) | joint=0.181818181818182 (exact=2/11, err=5.55e-17) | Y0_B0_env_err=7.63e-17
+  [PASS] STD-V2-CAL-JOINT   | Mode A (shared)=0.0, Mode B (joint)=2/9=0.222222222222222 (p2=11/9, both 9/11 & 11/9 valid); Y0/B0 envelope exact.
+         shared=-0.000000000000000 (err=0.00e+00) | joint=0.222222222222222 (exact=2/11, err=1.11e-16) | Y0_B0_env_err=7.63e-17
 
 3. SUITE 3 — 50-INSTANCE ADVERSARIAL PROPERTY-BASED FUZZING (K=4)
 --------------------------------------------------------------------------------------------
